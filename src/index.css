@@ -1,0 +1,93 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
+  /* Must stay transparent so the window's rounded corners do not show black */
+  background: transparent;
+  color: #f2f2f7;
+  -webkit-font-smoothing: antialiased;
+  /* A widget is not a document: no accidental text selection */
+  user-select: none;
+  cursor: default;
+}
+
+.widget {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #1c1c1e;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+}
+
+/* --- Drag strip ------------------------------------------------------- */
+
+.titlebar {
+  /* This is what makes the frameless window movable */
+  -webkit-app-region: drag;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  flex: 0 0 auto;
+}
+
+.title {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.close {
+  /* Buttons inside the drag region must opt out, or they cannot be clicked */
+  -webkit-app-region: no-drag;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: background 0.15s ease;
+}
+
+.close:hover {
+  background: #ff453a;
+  color: #fff;
+}
+
+/* --- Content ---------------------------------------------------------- */
+
+.content {
+  flex: 1 1 auto;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+}
+
+.hello {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.85);
+}
