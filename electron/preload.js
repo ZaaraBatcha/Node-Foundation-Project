@@ -1,0 +1,7 @@
+const { contextBridge, ipcRenderer } = require('electron')
+
+// The only bridge between the React page and the main process.
+// Anything not listed here is unreachable from the page.
+contextBridge.exposeInMainWorld('widget', {
+  close: () => ipcRenderer.send('window:close'),
+})
