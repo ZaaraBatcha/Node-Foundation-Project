@@ -1,0 +1,84 @@
+{
+  "items": [
+    {
+      "id": "1",
+      "title": "Spring week application — Northgate Bank",
+      "due": "2026-12-01T12:00:00Z",
+      "source": "notion",
+      "status": "not started",
+      "module": "Careers"
+    },
+    {
+      "id": "2",
+      "title": "Reply: placement interview invite",
+      "due": "2026-11-27T17:00:00Z",
+      "source": "gmail",
+      "status": "needs reply",
+      "module": null
+    },
+    {
+      "id": "3",
+      "title": "Submit CS2010 coursework draft",
+      "due": "2026-11-29T23:59:00Z",
+      "source": "notion",
+      "status": "in progress",
+      "module": "CS2010 Databases"
+    },
+    {
+      "id": "4",
+      "title": "Library book return reminder",
+      "due": "2026-11-24T09:00:00Z",
+      "source": "gmail",
+      "status": "not started",
+      "module": null
+    },
+    {
+      "id": "5",
+      "title": "Society committee meeting notes",
+      "due": null,
+      "source": "gmail",
+      "status": "needs reply",
+      "module": null
+    },
+    {
+      "id": "6",
+      "title": "MATH1040 problem sheet 4",
+      "due": "2026-12-04T17:00:00Z",
+      "source": "notion",
+      "status": "not started",
+      "module": "MATH1040 Linear Algebra"
+    },
+    {
+      "id": "7",
+      "title": "Apply for summer internship programme",
+      "due": "2027-01-12T12:00:00Z",
+      "source": "notion",
+      "status": "not started",
+      "module": "Careers"
+    },
+    {
+      "id": "8",
+      "title": "Submit PHYS1010 lab report",
+      "due": "2026-11-20T12:00:00Z",
+      "source": "notion",
+      "status": "done",
+      "module": "PHYS1010 Physics"
+    },
+    {
+      "id": "9",
+      "title": "Confirm attendance: autumn careers fair",
+      "due": "2026-12-02T10:00:00Z",
+      "source": "gmail",
+      "status": "needs reply",
+      "module": "Careers"
+    },
+    {
+      "id": "10",
+      "title": "Update CV for spring week applications",
+      "due": null,
+      "source": "notion",
+      "status": "in progress",
+      "module": "Careers"
+    }
+  ]
+}
