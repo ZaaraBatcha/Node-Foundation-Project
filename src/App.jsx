@@ -1,12 +1,17 @@
+import sample from '../data/sample.json'
+import TaskList from './components/TaskList.jsx'
+import { sortByDue } from './lib/items.js'
+
+// Hardcoded for now. A later ticket replaces this with data from the main
+// process (Notion + Gmail). TaskList does not change when that happens.
+const items = sortByDue(sample.items)
+
 export default function App() {
   return (
     <div className="widget">
-      {/*
-        A frameless window has no title bar, so this strip is the drag handle.
-        It is marked draggable in index.css with -webkit-app-region: drag.
-      */}
+      {/* Frameless window: this strip is the drag handle */}
       <header className="titlebar">
-        <span className="title">Widget</span>
+        <span className="title">Briefing</span>
         <button
           type="button"
           className="close"
@@ -18,7 +23,7 @@ export default function App() {
       </header>
 
       <main className="content">
-        <p className="hello">Hello widget</p>
+        <TaskList items={items} />
       </main>
     </div>
   )
