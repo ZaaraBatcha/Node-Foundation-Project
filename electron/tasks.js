@@ -5,6 +5,16 @@
 //
 const { readNotionTasks } = require('../agents/notion/source')
 const { extractNotionItems } = require('../agents/notion')
+const { classifyError } = require('../agents/notion/errors')
+
+/** A failure the widget can explain, tagged with which kind of failure it is. */
+class TaskLoadError extends Error {
+  constructor(kind, message, options) {
+    super(message, options)
+    this.name = 'TaskLoadError'
+    this.kind = kind
+  }
+}
 
 /** The agent's item shape. Missing values are "" by contract. */
 const EMPTY = ''
@@ -54,14 +64,31 @@ async function getTasks({ token, databaseId, model } = {}) {
   const notionDatabaseId = databaseId ?? process.env.NOTION_DB_ID
 
   if (!notionToken || !notionDatabaseId) {
-    throw new Error('Notion credentials are missing — check NOTION_TOKEN and NOTION_DB_ID in .env')
+    // Reported as 'auth': a blank token is a credential problem, which is the
+    // one thing the user can fix from the widget's point of view.
+    throw new TaskLoadError(
+      'auth',
+      'Notion credentials are missing — check NOTION_TOKEN and NOTION_DB_ID in .env',
+    )
   }
 
-  const tasks = await readNotionTasks({ token: notionToken, databaseId: notionDatabaseId })
+  let tasks
+  try {
+    tasks = await readNotionTasks({ token: notionToken, databaseId: notionDatabaseId })
+  } catch (error) {
+    throw new TaskLoadError(classifyError(error), error?.message ?? String(error), { cause: error })
+  }
 
   if (tasks.length === 0) return []
 
-  const { items } = await extractNotionItems(tasks, { model })
+  let items
+  try {
+    ;({ items } = await extractNotionItems(tasks, { model }))
+  } catch (error) {
+    // Not a Notion failure — the rows were read, the model call failed.
+    throw new TaskLoadError('unknown', error?.message ?? String(error), { cause: error })
+  }
+
   const checked = verifyAgentOutput(tasks, items)
 
   if (checked.used === 'source') {
@@ -72,4 +99,4 @@ async function getTasks({ token, databaseId, model } = {}) {
   return checked.items
 }
 
-module.exports = { getTasks, verifyAgentOutput, fromSource }
+module.exports = { getTasks, verifyAgentOutput, fromSource, TaskLoadError }
