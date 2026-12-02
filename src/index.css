@@ -92,6 +92,32 @@ body {
   color: rgba(255, 255, 255, 0.38);
 }
 
+/* Short, calm notice above the list. Never replaces the list itself. */
+.notice {
+  margin: 0 0 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+
+.notice-offline,
+.notice-unknown {
+  background: rgba(255, 190, 90, 0.12);
+  color: rgba(255, 205, 140, 0.95);
+}
+
+.notice-auth,
+.notice-not_shared {
+  background: rgba(255, 90, 90, 0.13);
+  color: rgba(255, 150, 150, 0.95);
+}
+
+.notice-empty {
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.55);
+}
+
 .items {
   list-style: none;
   margin: 0;

@@ -82,7 +82,11 @@ ipcMain.handle('tasks:get', async () => {
     return { ok: true, items }
   } catch (error) {
     console.error('[tasks] Could not load tasks:', error?.message ?? error)
-    return { ok: false, error: error?.message ?? 'Could not load tasks' }
+    return {
+      ok: false,
+      kind: error?.kind ?? 'unknown',
+      error: error?.message ?? 'Could not load tasks',
+    }
   }
 })
 
