@@ -286,6 +286,15 @@ body {
   background: rgba(255, 255, 255, 0.08);
 }
 
+.refresh:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.refresh:disabled:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
 /* Slim scrollbar so it does not crowd a 320px-wide window */
 .content::-webkit-scrollbar {
   width: 6px;

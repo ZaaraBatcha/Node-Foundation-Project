@@ -1,5 +1,9 @@
 const { app, BrowserWindow, ipcMain } = require('electron')
 const path = require('node:path')
+const { loadEnv } = require('./env')
+
+// Load .env before anything reads a key. Electron does not pass --env-file.
+loadEnv()
 
 // Feature 0 requires the window to stay above other apps. A later ticket may
 // relax this so the widget can sit in the background — flip this one flag.
@@ -64,6 +68,22 @@ function createWindow() {
 
 ipcMain.on('window:close', () => {
   win?.close()
+})
+
+// --- IPC: tasks ----------------------------------------------------------
+// The page asks for the list; the main process owns the Notion token and the
+// Gemini key. Failures are returned as data, so the page can decide what to do
+// rather than receiving an Electron error object.
+
+ipcMain.handle('tasks:get', async () => {
+  try {
+    const { getTasks } = require('./tasks')
+    const items = await getTasks()
+    return { ok: true, items }
+  } catch (error) {
+    console.error('[tasks] Could not load tasks:', error?.message ?? error)
+    return { ok: false, error: error?.message ?? 'Could not load tasks' }
+  }
 })
 
 // --- App lifecycle -------------------------------------------------------
