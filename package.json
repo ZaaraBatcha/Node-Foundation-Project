@@ -9,9 +9,11 @@
     "dev": "concurrently -k \"vite\" \"wait-on http://localhost:5173 && VITE_DEV_SERVER_URL=http://localhost:5173 electron .\"",
     "build": "vite build",
     "start": "vite build && electron .",
-    "package": "vite build && electron-builder"
+    "package": "vite build && electron-builder",
+    "notion:check": "node --env-file-if-exists=.env scripts/notion-check.mjs"
   },
   "dependencies": {
+    "@notionhq/client": "^5.34.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
