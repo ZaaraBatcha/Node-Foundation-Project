@@ -5,6 +5,7 @@
 //
 const { GoogleGenAI, Type } = require('@google/genai')
 const { GMAIL_AGENT_PROMPT } = require('./gmail/prompt')
+const { withRetry } = require('./retry')
 
 // Must stay in step with agents/notion.js: same model, same availability.
 const DEFAULT_MODEL = 'gemini-3.5-flash-lite'
@@ -73,22 +74,29 @@ async function extractGmailItems(emails, options = {}) {
 
   let response
   try {
-    response = await ai.models.generateContent({
-      model,
-      // The date goes with the emails so "has this already happened?" is
-      // answerable — the model has no clock of its own.
-      contents: JSON.stringify(
-        { today: new Date().toISOString().slice(0, 10), emails: emails.map(toPromptEmail) },
-        null,
-        2,
-      ),
-      config: {
-        systemInstruction: GMAIL_AGENT_PROMPT,
-        responseMimeType: 'application/json',
-        responseSchema: RESPONSE_SCHEMA,
-        temperature: 0,
+    response = await withRetry(
+      () =>
+        ai.models.generateContent({
+          model,
+          // The date goes with the emails so "has this already happened?" is
+          // answerable — the model has no clock of its own.
+          contents: JSON.stringify(
+            { today: new Date().toISOString().slice(0, 10), emails: emails.map(toPromptEmail) },
+            null,
+            2,
+          ),
+          config: {
+            systemInstruction: GMAIL_AGENT_PROMPT,
+            responseMimeType: 'application/json',
+            responseSchema: RESPONSE_SCHEMA,
+            temperature: 0,
+          },
+        }),
+      {
+        onRetry: (attempt, error) =>
+          console.warn(`[gmail] Gemini unavailable (attempt ${attempt}), retrying: ${String(error.message).slice(0, 70)}`),
       },
-    })
+    )
   } catch (error) {
     throw new GmailAgentError(`Gemini request failed: ${error?.message ?? error}`, { cause: error })
   }
