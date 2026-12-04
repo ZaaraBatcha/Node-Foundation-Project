@@ -12,13 +12,15 @@ const MESSAGES = {
     not_shared: { text: "Notion database isn't shared with the app." },
     unknown: { text: 'Something went wrong reading Notion.' },
   },
-  // Gmail wording is provisional until SCRUM-32 gives it its own kinds.
   gmail: {
     offline: { text: "Couldn't reach Gmail.", withLastList: true },
-    auth: { text: 'Gmail needs signing in again.', withLastList: true },
-    not_shared: { text: 'Gmail access was not granted to the app.' },
+    signed_out: { text: 'Gmail needs signing in again.', withLastList: true },
+    scope_missing: { text: "Gmail access wasn't granted to the app.", withLastList: true },
+    rate_limited: { text: 'Gmail is busy right now — try again shortly.', withLastList: true },
     unknown: { text: 'Something went wrong reading Gmail.' },
   },
+  // Neither source is to blame, so this wording is shared by both.
+  ai_busy: { text: 'Couldn\'t reach the AI service — try again shortly.' },
   empty: { text: 'No tasks found.' },
 }
 
@@ -29,6 +31,7 @@ const MESSAGES = {
  */
 export function messageFor(kind, hasList = false, source = 'notion') {
   if (kind === 'empty') return MESSAGES.empty.text
+  if (kind === 'ai_busy') return MESSAGES.ai_busy.text
 
   const table = MESSAGES[source] ?? MESSAGES.notion
   const message = table[kind] ?? table.unknown
