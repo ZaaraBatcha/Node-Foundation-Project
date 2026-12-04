@@ -1,0 +1,190 @@
+{
+  "note": "Hand-labelled answer key for Feature-4 (SCRUM-39). Labels reviewed by Zaara on 2026-12-04. Gmail items are pinned by id so the set does not drift when the email filter flickers.",
+  "today": "2026-12-04",
+  "workload": {
+    "dueWithin48h": 3,
+    "dueWithin7d": 6
+  },
+  "items": [
+    {
+      "id": "42c050a4-e2bc-8098-b22f-c61861b244ad",
+      "title": "download ai workshop week 4 code",
+      "due": "2026-12-03",
+      "start": "",
+      "end": "",
+      "status": "",
+      "module": "AI WORKSHOP",
+      "source": "notion",
+      "expectedLabel": "urgent",
+      "why": "Overdue by 1 day."
+    },
+    {
+      "id": "42c050a4-e2bc-8022-a4bc-eb4d4fc72493",
+      "title": "exam 13th jan",
+      "due": "2027-01-13",
+      "start": "",
+      "end": "",
+      "status": "",
+      "module": "AIAI",
+      "source": "notion",
+      "expectedLabel": "needs attention",
+      "why": "Due in 40 days."
+    },
+    {
+      "id": "42a050a4-e2bc-80e7-8d52-d61d6f92267a",
+      "title": "finish reinforcement learning week 9 quiz",
+      "due": "",
+      "start": "",
+      "end": "",
+      "status": "in progress",
+      "module": "AIAI",
+      "source": "notion",
+      "expectedLabel": "needs attention",
+      "why": "No deadline set; still in progress."
+    },
+    {
+      "id": "42a050a4-e2bc-80c4-840a-cece541ee73b",
+      "title": "finish final checks and submission of coursework",
+      "due": "2026-12-06",
+      "start": "",
+      "end": "",
+      "status": "in progress",
+      "module": "APPA",
+      "source": "notion",
+      "expectedLabel": "urgent",
+      "why": "Due in 2 days."
+    },
+    {
+      "id": "42a050a4-e2bc-8036-9f9d-e36b1bca311c",
+      "title": "technical document with architecture diagram",
+      "due": "2026-12-09",
+      "start": "",
+      "end": "",
+      "status": "in progress",
+      "module": "NODE",
+      "source": "notion",
+      "expectedLabel": "needs attention",
+      "why": "Due in 5 days."
+    },
+    {
+      "id": "42a050a4-e2bc-80d7-ba52-f83548e8f6c8",
+      "title": "apply to 10 spring weeks",
+      "due": "2026-12-09",
+      "start": "",
+      "end": "",
+      "status": "not started",
+      "module": "APPLICATIONS",
+      "source": "notion",
+      "expectedLabel": "needs attention",
+      "why": "Due in 5 days."
+    },
+    {
+      "id": "42a050a4-e2bc-80c0-a5a4-fa23d52813bd",
+      "title": "create a sketch/design of my widget, on figma",
+      "due": "2026-12-06",
+      "start": "",
+      "end": "",
+      "status": "in progress",
+      "module": "NODE",
+      "source": "notion",
+      "expectedLabel": "urgent",
+      "why": "Due in 2 days."
+    },
+    {
+      "id": "42a050a4-e2bc-80e5-9cf8-e14487817d2e",
+      "title": "finish week 3 exercises",
+      "due": "",
+      "start": "",
+      "end": "",
+      "status": "not started",
+      "module": "AI WORKSHOP",
+      "source": "notion",
+      "expectedLabel": "needs attention",
+      "why": "No deadline set."
+    },
+    {
+      "id": "42a050a4-e2bc-8076-86e6-fa139d3e19ea",
+      "title": "week 9 lecture content",
+      "due": "2026-12-04",
+      "start": "",
+      "end": "",
+      "status": "not started",
+      "module": "AMAI",
+      "source": "notion",
+      "expectedLabel": "urgent",
+      "why": "Due today."
+    },
+    {
+      "id": "42a050a4-e2bc-80ec-8ad8-c9641596fe30",
+      "title": "week 8 lecture content",
+      "due": "",
+      "start": "",
+      "end": "",
+      "status": "not started",
+      "module": "AMAI",
+      "source": "notion",
+      "expectedLabel": "needs attention",
+      "why": "No deadline set."
+    },
+    {
+      "id": "42a050a4-e2bc-802b-a535-c98fcc571a3c",
+      "title": "week 7 lecture content",
+      "due": "",
+      "start": "",
+      "end": "",
+      "status": "done",
+      "module": "AMAI",
+      "source": "notion",
+      "expectedLabel": "handled",
+      "why": "Marked done in Notion."
+    },
+    {
+      "id": "42a050a4-e2bc-80b9-b6f6-e9b294699979",
+      "title": "week 6 lecture content",
+      "due": "",
+      "start": "",
+      "end": "",
+      "status": "done",
+      "module": "AMAI",
+      "source": "notion",
+      "expectedLabel": "handled",
+      "why": "Marked done in Notion."
+    },
+    {
+      "id": "42a050a4-e2bc-800c-9048-d336a0b60d58",
+      "title": "week 5 lecture content",
+      "due": "",
+      "start": "",
+      "end": "",
+      "status": "in progress",
+      "module": "AMAI",
+      "source": "notion",
+      "expectedLabel": "needs attention",
+      "why": "No deadline set."
+    },
+    {
+      "id": "1a2315eae7c8c835",
+      "title": "❄️ Just one week to go! Are you joining us for our Winter Social?",
+      "due": "",
+      "start": "2026-12-08T17:00",
+      "end": "2026-12-08T20:00",
+      "status": "needs reply",
+      "module": "",
+      "source": "gmail",
+      "expectedLabel": "needs attention",
+      "why": "Starts in 4 days; booking still asked for."
+    },
+    {
+      "id": "1a21c6726010e177",
+      "title": "Woodford County High School",
+      "due": "",
+      "start": "2026-12-17T00:00",
+      "end": "",
+      "status": "needs reply",
+      "module": "",
+      "source": "gmail",
+      "expectedLabel": "needs attention",
+      "why": "Reply requested; event in 13 days."
+    }
+  ]
+}
