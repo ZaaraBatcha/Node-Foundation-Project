@@ -76,18 +76,9 @@ ipcMain.on('window:close', () => {
 // rather than receiving an Electron error object.
 
 ipcMain.handle('tasks:get', async () => {
-  try {
-    const { getTasks } = require('./tasks')
-    const items = await getTasks()
-    return { ok: true, items }
-  } catch (error) {
-    console.error('[tasks] Could not load tasks:', error?.message ?? error)
-    return {
-      ok: false,
-      kind: error?.kind ?? 'unknown',
-      error: error?.message ?? 'Could not load tasks',
-    }
-  }
+  const { getAllTasks } = require('./tasks')
+  // Never throws: each source reports its own success or failure.
+  return getAllTasks()
 })
 
 // --- App lifecycle -------------------------------------------------------

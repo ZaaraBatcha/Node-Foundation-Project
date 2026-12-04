@@ -95,7 +95,7 @@ async function extractGmailItems(emails, options = {}) {
 
   const allowedIds = new Set(emails.map((email) => email.id))
   const parsed = parseAgentResponse(response.text, allowedIds)
-  return { items: dedupeEvents(parsed.items) }
+  return { items: dedupeItems(parsed.items, emails) }
 }
 
 /**
@@ -122,14 +122,19 @@ function parseAgentResponse(text, allowedIds) {
   const items = []
 
   parsed.items.forEach((item, index) => {
+    // A malformed row is dropped, not fatal: losing one row is better than
+    // discarding every Gmail item or showing an error the user cannot act on.
     if (typeof item?.title !== 'string' || !item.title.trim()) {
-      throw new GmailAgentError(`Item ${index} has no title`)
+      console.warn(`[gmail] Dropping item ${index}: no title`)
+      return
     }
     if (typeof item.id !== 'string' || !item.id) {
-      throw new GmailAgentError(`Item ${index} has no id`)
+      console.warn(`[gmail] Dropping item ${index}: no id`)
+      return
     }
     if (allowedIds && !allowedIds.has(item.id)) {
-      throw new GmailAgentError(`Item ${index} refers to an email that was never sent: ${item.id}`)
+      console.warn(`[gmail] Dropping item ${index}: unknown email id ${item.id}`)
+      return
     }
     if (seen.has(item.id)) return // the same email twice is noise, not a failure
     seen.add(item.id)
@@ -150,30 +155,33 @@ function parseAgentResponse(text, allowedIds) {
 }
 
 /**
- * One row per event, whichever email it came from. A confirmation, an invitation
- * and a "starting in 1 hour" reminder share the same start time but different
- * subjects, so the start time is the key — not the title.
+ * One row per thing, whatever the email.
  *
- * The list is newest-first, so the reminder usually wins; if it lacks an end time,
- * the first one that has it fills the gap.
+ * - Events: a confirmation, an invitation and a "starting in 1 hour" reminder
+ *   share a start time but have different subjects, so the start time is the key.
+ * - Tasks: a conversation produces several emails with the same subject, so the
+ *   Gmail thread is the key. Otherwise the same message appears twice.
+ *
+ * The list is newest-first, so the newest message of a thread wins; if an event
+ * row lacks an end time, the first duplicate that has one fills the gap.
  */
-function dedupeEvents(items) {
-  const byStart = new Map()
+function dedupeItems(items, emails = []) {
+  const threadById = new Map(emails.map((email) => [email.id, email.threadId]))
+  const byKey = new Map()
   const result = []
 
   for (const item of items) {
-    if (!item.start) {
-      result.push(item)
-      continue
-    }
+    const key = item.start
+      ? `event:${item.start}`
+      : `thread:${threadById.get(item.id) ?? item.id}`
 
-    const existing = byStart.get(item.start)
+    const existing = byKey.get(key)
     if (existing) {
       if (!existing.end && item.end) existing.end = item.end
       continue
     }
 
-    byStart.set(item.start, item)
+    byKey.set(key, item)
     result.push(item)
   }
 
@@ -182,7 +190,7 @@ function dedupeEvents(items) {
 
 module.exports = {
   extractGmailItems,
-  dedupeEvents,
+  dedupeItems,
   parseAgentResponse,
   RESPONSE_SCHEMA,
   DEFAULT_MODEL,
