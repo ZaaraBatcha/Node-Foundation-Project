@@ -11,6 +11,7 @@ const { extractNotionItems } = require('../agents/notion')
 const { classifyError } = require('../agents/notion/errors')
 const { readRecentEmails } = require('../agents/gmail/source')
 const { extractGmailItems } = require('../agents/gmail')
+const { classifyGmailError } = require('../agents/gmail/errors')
 
 /** A failure the widget can explain, tagged with which kind of failure it is. */
 class TaskLoadError extends Error {
@@ -19,6 +20,21 @@ class TaskLoadError extends Error {
     this.name = 'TaskLoadError'
     this.kind = kind
   }
+}
+
+/**
+ * A model failure is not the source's failure. Gemini being busy or unreachable
+ * gets its own kind so the message does not blame Notion or Gmail.
+ */
+function agentFailureKind(error) {
+  const message = String(error?.message ?? '')
+
+  // Only the "the service is unavailable" cases are worth a retry message. A bad
+  // API key or a malformed response is a different problem and stays 'unknown'.
+  if (!/gemini request failed/i.test(message)) return 'unknown'
+
+  const transient = /503|UNAVAILABLE|overloaded|deadline|fetch failed|ETIMEDOUT|ECONNRESET/i
+  return transient.test(message) ? 'ai_busy' : 'unknown'
 }
 
 /** The agent's item shape. Missing values are "" by contract. */
@@ -108,7 +124,7 @@ async function getNotionItems() {
   try {
     ;({ items } = await extractNotionItems(tasks))
   } catch (error) {
-    throw new TaskLoadError('unknown', error?.message ?? String(error), { cause: error })
+    throw new TaskLoadError(agentFailureKind(error), error?.message ?? String(error), { cause: error })
   }
 
   const checked = verifyAgentOutput(tasks, items)
@@ -122,26 +138,12 @@ async function getNotionItems() {
 
 // --- Gmail -----------------------------------------------------------------
 
-/**
- * Gmail's failures have their own vocabulary. SCRUM-32 turns these into user-facing
- * wording; for now they reuse the kinds the widget already understands.
- */
-function classifyGmailFailure(error) {
-  const code = error?.response?.data?.error ?? error?.code
-
-  if (code === 'invalid_grant' || /no saved gmail tokens/i.test(error?.message ?? '')) {
-    return 'auth'
-  }
-
-  return classifyError(error)
-}
-
 async function getGmailItems() {
   let emails
   try {
     emails = await readRecentEmails()
   } catch (error) {
-    throw new TaskLoadError(classifyGmailFailure(error), error?.message ?? String(error), {
+    throw new TaskLoadError(classifyGmailError(error), error?.message ?? String(error), {
       cause: error,
     })
   }
@@ -152,7 +154,7 @@ async function getGmailItems() {
   try {
     ;({ items } = await extractGmailItems(emails))
   } catch (error) {
-    throw new TaskLoadError('unknown', error?.message ?? String(error), { cause: error })
+    throw new TaskLoadError(agentFailureKind(error), error?.message ?? String(error), { cause: error })
   }
 
   const checked = verifyGmailOutput(emails, items)
