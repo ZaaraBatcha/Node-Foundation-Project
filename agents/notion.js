@@ -5,6 +5,7 @@
 //
 const { GoogleGenAI, Type } = require('@google/genai')
 const { NOTION_AGENT_PROMPT } = require('./notion/prompt')
+const { withRetry } = require('./retry')
 
 // Gemini 3.5 Flash Lite is what Google currently points new keys at for this kind
 // of work — fast, cheap and on the free tier. Override with GEMINI_MODEL to try
@@ -64,16 +65,23 @@ async function extractNotionItems(tasks, options = {}) {
 
   let response
   try {
-    response = await ai.models.generateContent({
-      model,
-      contents: JSON.stringify(tasks, null, 2),
-      config: {
-        systemInstruction: NOTION_AGENT_PROMPT,
-        responseMimeType: 'application/json',
-        responseSchema: RESPONSE_SCHEMA,
-        temperature: 0,
+    response = await withRetry(
+      () =>
+        ai.models.generateContent({
+          model,
+          contents: JSON.stringify(tasks, null, 2),
+          config: {
+            systemInstruction: NOTION_AGENT_PROMPT,
+            responseMimeType: 'application/json',
+            responseSchema: RESPONSE_SCHEMA,
+            temperature: 0,
+          },
+        }),
+      {
+        onRetry: (attempt, error) =>
+          console.warn(`[notion] Gemini unavailable (attempt ${attempt}), retrying: ${String(error.message).slice(0, 70)}`),
       },
-    })
+    )
   } catch (error) {
     throw new NotionAgentError(`Gemini request failed: ${error?.message ?? error}`, { cause: error })
   }
