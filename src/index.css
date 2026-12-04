@@ -267,6 +267,23 @@ body {
   white-space: nowrap;
 }
 
+/* Module tag: outline rather than filled, so it reads as context and does not
+   compete with the filled source badge beside it. */
+.module-badge {
+  max-width: 74px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 5px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  font-size: 8.5px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.55);
+}
+
 .source-notion {
   background: rgba(255, 255, 255, 0.1);
   color: rgba(255, 255, 255, 0.7);

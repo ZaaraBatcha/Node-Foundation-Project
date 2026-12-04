@@ -24,6 +24,14 @@ export default function TaskItem({ item }) {
             <span className="label-pill label-placeholder" aria-hidden="true" />
           )}
 
+          {/* Which area of life this belongs to — coursework, careers, etc.
+              Gmail items have no module, so nothing is rendered for them. */}
+          {item.module ? (
+            <span className="module-badge" title={item.module}>
+              {item.module}
+            </span>
+          ) : null}
+
           <span className={`source-badge source-${item.source}`}>
             {sourceLabel(item.source)}
           </span>
