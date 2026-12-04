@@ -14,7 +14,8 @@
     "agent:notion": "node --env-file-if-exists=.env scripts/test-notion-agent.mjs",
     "gmail:auth": "node --env-file-if-exists=.env scripts/gmail-auth.mjs",
     "gmail:check": "node --env-file-if-exists=.env scripts/gmail-check.mjs",
-    "agent:gmail": "node --env-file-if-exists=.env scripts/test-gmail-agent.mjs"
+    "agent:gmail": "node --env-file-if-exists=.env scripts/test-gmail-agent.mjs",
+    "test:orchestrator-contract": "node scripts/test-orchestrator-contract.mjs"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",
