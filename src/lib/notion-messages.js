@@ -6,19 +6,33 @@
 // returns nothing.
 //
 const MESSAGES = {
-  offline: { text: "Couldn't reach Notion.", withLastList: true },
-  auth: { text: 'Notion token rejected.', withLastList: true },
-  not_shared: { text: "Notion database isn't shared with the app." },
-  unknown: { text: 'Something went wrong reading Notion.' },
+  notion: {
+    offline: { text: "Couldn't reach Notion.", withLastList: true },
+    auth: { text: 'Notion token rejected.', withLastList: true },
+    not_shared: { text: "Notion database isn't shared with the app." },
+    unknown: { text: 'Something went wrong reading Notion.' },
+  },
+  // Gmail wording is provisional until SCRUM-32 gives it its own kinds.
+  gmail: {
+    offline: { text: "Couldn't reach Gmail.", withLastList: true },
+    auth: { text: 'Gmail needs signing in again.', withLastList: true },
+    not_shared: { text: 'Gmail access was not granted to the app.' },
+    unknown: { text: 'Something went wrong reading Gmail.' },
+  },
   empty: { text: 'No tasks found.' },
 }
 
 /**
  * @param {'offline'|'auth'|'not_shared'|'unknown'|'empty'} kind
- * @param {boolean} hasList  whether a previous list is still on screen
+ * @param {boolean} hasList  whether other rows are still on screen
+ * @param {'notion'|'gmail'} source  whose failure it is
  */
-export function messageFor(kind, hasList = false) {
-  const message = MESSAGES[kind] ?? MESSAGES.unknown
+export function messageFor(kind, hasList = false, source = 'notion') {
+  if (kind === 'empty') return MESSAGES.empty.text
+
+  const table = MESSAGES[source] ?? MESSAGES.notion
+  const message = table[kind] ?? table.unknown
+
   if (message.withLastList && hasList) {
     return `${message.text} Showing your last list.`
   }

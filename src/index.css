@@ -291,6 +291,23 @@ body {
   border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
 
+.undated-toggle {
+  width: 100%;
+  margin-bottom: 4px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.35);
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.undated-toggle:hover {
+  color: rgba(255, 255, 255, 0.55);
+}
+
 .refresh {
   width: 100%;
   padding: 6px;

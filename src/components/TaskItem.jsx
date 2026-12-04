@@ -1,7 +1,8 @@
-import { formatDue, sourceLabel } from '../lib/items.js'
+import { formatWhen, sourceLabel } from '../lib/items.js'
 
 export default function TaskItem({ item }) {
-  const due = formatDue(item.due)
+  // Events show a time range from start/end; tasks show a due date.
+  const due = formatWhen(item)
   const labelSlug = item.label ? item.label.replace(/\s+/g, '-') : null
 
   return (

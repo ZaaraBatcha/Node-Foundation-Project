@@ -1,11 +1,16 @@
-// Builds the task list the widget displays.
+// Builds the task list the widget displays, per source.
 //
 // Kept out of main.js so it can be run and tested from plain Node, without
 // launching Electron.
 //
+// Each source is fetched independently: one being down must never empty the other.
+// The widget decides how to show a partial result.
+//
 const { readNotionTasks } = require('../agents/notion/source')
 const { extractNotionItems } = require('../agents/notion')
 const { classifyError } = require('../agents/notion/errors')
+const { readRecentEmails } = require('../agents/gmail/source')
+const { extractGmailItems } = require('../agents/gmail')
 
 /** A failure the widget can explain, tagged with which kind of failure it is. */
 class TaskLoadError extends Error {
@@ -24,6 +29,8 @@ function fromSource(task) {
     id: task.id,
     title: task.title ?? EMPTY,
     due: task.due ?? EMPTY,
+    start: EMPTY,
+    end: EMPTY,
     status: task.status ?? EMPTY,
     module: task.module ?? EMPTY,
     source: 'notion',
@@ -56,16 +63,32 @@ function verifyAgentOutput(tasks, items) {
 }
 
 /**
- * Read Notion, run the agent, and return display items.
- * Throws with a readable message when the data cannot be produced at all.
+ * The Gmail agent is allowed to drop emails, so there are no source rows to fall
+ * back on. If it breaks the contract, show no Gmail rows rather than wrong ones.
  */
-async function getTasks({ token, databaseId, model } = {}) {
-  const notionToken = token ?? process.env.NOTION_TOKEN
-  const notionDatabaseId = databaseId ?? process.env.NOTION_DB_ID
+function verifyGmailOutput(emails, items) {
+  const byId = new Map(emails.map((email) => [email.id, email]))
 
-  if (!notionToken || !notionDatabaseId) {
-    // Reported as 'auth': a blank token is a credential problem, which is the
-    // one thing the user can fix from the widget's point of view.
+  for (const item of items) {
+    const email = byId.get(item.id)
+    if (!email) {
+      return { used: 'source', reason: `agent returned an unknown email ${item.id}` }
+    }
+    if (item.title !== email.subject) {
+      return { used: 'source', reason: `agent changed the subject of ${item.id}` }
+    }
+  }
+
+  return { used: 'agent', items }
+}
+
+// --- Notion ----------------------------------------------------------------
+
+async function getNotionItems() {
+  const token = process.env.NOTION_TOKEN
+  const databaseId = process.env.NOTION_DB_ID
+
+  if (!token || !databaseId) {
     throw new TaskLoadError(
       'auth',
       'Notion credentials are missing — check NOTION_TOKEN and NOTION_DB_ID in .env',
@@ -74,7 +97,7 @@ async function getTasks({ token, databaseId, model } = {}) {
 
   let tasks
   try {
-    tasks = await readNotionTasks({ token: notionToken, databaseId: notionDatabaseId })
+    tasks = await readNotionTasks({ token, databaseId })
   } catch (error) {
     throw new TaskLoadError(classifyError(error), error?.message ?? String(error), { cause: error })
   }
@@ -83,20 +106,97 @@ async function getTasks({ token, databaseId, model } = {}) {
 
   let items
   try {
-    ;({ items } = await extractNotionItems(tasks, { model }))
+    ;({ items } = await extractNotionItems(tasks))
   } catch (error) {
-    // Not a Notion failure — the rows were read, the model call failed.
     throw new TaskLoadError('unknown', error?.message ?? String(error), { cause: error })
   }
 
   const checked = verifyAgentOutput(tasks, items)
-
   if (checked.used === 'source') {
-    console.warn(`[tasks] Falling back to source rows — ${checked.reason}`)
+    console.warn(`[tasks] Notion: falling back to source rows — ${checked.reason}`)
     return tasks.map(fromSource)
   }
 
   return checked.items
 }
 
-module.exports = { getTasks, verifyAgentOutput, fromSource, TaskLoadError }
+// --- Gmail -----------------------------------------------------------------
+
+/**
+ * Gmail's failures have their own vocabulary. SCRUM-32 turns these into user-facing
+ * wording; for now they reuse the kinds the widget already understands.
+ */
+function classifyGmailFailure(error) {
+  const code = error?.response?.data?.error ?? error?.code
+
+  if (code === 'invalid_grant' || /no saved gmail tokens/i.test(error?.message ?? '')) {
+    return 'auth'
+  }
+
+  return classifyError(error)
+}
+
+async function getGmailItems() {
+  let emails
+  try {
+    emails = await readRecentEmails()
+  } catch (error) {
+    throw new TaskLoadError(classifyGmailFailure(error), error?.message ?? String(error), {
+      cause: error,
+    })
+  }
+
+  if (emails.length === 0) return []
+
+  let items
+  try {
+    ;({ items } = await extractGmailItems(emails))
+  } catch (error) {
+    throw new TaskLoadError('unknown', error?.message ?? String(error), { cause: error })
+  }
+
+  const checked = verifyGmailOutput(emails, items)
+  if (checked.used === 'source') {
+    console.warn(`[tasks] Gmail: discarding agent output — ${checked.reason}`)
+    return []
+  }
+
+  return checked.items
+}
+
+// --- Both ------------------------------------------------------------------
+
+function settle(result, source) {
+  if (result.status === 'fulfilled') return { ok: true, items: result.value }
+
+  const error = result.reason
+  const message = error?.message ?? String(error)
+  console.error(`[tasks] ${source} failed:`, message)
+
+  return { ok: false, kind: error?.kind ?? 'unknown', error: message }
+}
+
+/**
+ * Read both sources concurrently. Each result is independent, so the widget can
+ * show the Notion list even when Gmail is signed out, and vice versa.
+ *
+ * @returns {Promise<{notion: {ok: boolean, items?: Array<object>, kind?: string, error?: string}, gmail: {ok: boolean, items?: Array<object>, kind?: string, error?: string}}>}
+ */
+async function getAllTasks() {
+  const [notion, gmail] = await Promise.allSettled([getNotionItems(), getGmailItems()])
+
+  return {
+    notion: settle(notion, 'Notion'),
+    gmail: settle(gmail, 'Gmail'),
+  }
+}
+
+module.exports = {
+  getAllTasks,
+  getNotionItems,
+  getGmailItems,
+  verifyAgentOutput,
+  verifyGmailOutput,
+  fromSource,
+  TaskLoadError,
+}

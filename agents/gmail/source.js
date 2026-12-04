@@ -18,6 +18,18 @@ const DEFAULT_MAX_RESULTS = 30
 // Enough of an email to spot a deadline or a request; not the whole newsletter.
 const MAX_BODY_CHARS = 1200
 
+/** Removes markup, styles and scripts so the agent reads words, not CSS. */
+function stripHtml(html) {
+  return html
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 /** Walks the MIME tree and returns the best plain-text body it can find. */
 function extractBody(payload) {
   if (!payload) return ''
@@ -31,7 +43,11 @@ function extractBody(payload) {
     }
   }
 
-  if (payload.body?.data) return decode(payload.body.data)
+  if (payload.body?.data) {
+    const text = decode(payload.body.data)
+    // Single-part HTML messages arrive here directly, not as a nested part.
+    return payload.mimeType === 'text/html' ? stripHtml(text) : text
+  }
 
   const parts = payload.parts ?? []
 
@@ -39,14 +55,7 @@ function extractBody(payload) {
   if (plain) return extractBody(plain)
 
   const html = parts.find((part) => part.mimeType === 'text/html')
-  if (html) {
-    return extractBody(html)
-      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-      .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-      .replace(/<[^>]+>/g, ' ')
-      .replace(/&nbsp;/g, ' ')
-      .replace(/\s+/g, ' ')
-  }
+  if (html) return extractBody(html)
 
   // Nested multipart: try the children in order.
   for (const part of parts) {
@@ -96,6 +105,7 @@ async function readRecentEmails(options = {}) {
 
     emails.push({
       id,
+      threadId: message.data.threadId,
       from: header(headers, 'From'),
       subject: header(headers, 'Subject') || '(no subject)',
       date: header(headers, 'Date') ? new Date(header(headers, 'Date')).toISOString().slice(0, 10) : '',

@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import sample from '../data/sample.json'
 import TaskList from './components/TaskList.jsx'
-import { sortByDue } from './lib/items.js'
+import { sortItems } from './lib/items.js'
 import { messageFor } from './lib/notion-messages.js'
+
+// Gmail is a filtered feed, not a task list. Without a cap it can crowd out the
+// things the user actually wrote down.
+const GMAIL_LIMIT = 5
 
 function formatTime(date) {
   return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -13,8 +17,10 @@ export default function App() {
   const [items, setItems] = useState(null)
   const [updatedAt, setUpdatedAt] = useState(null)
   const [busy, setBusy] = useState(false)
-  // { kind } when something went wrong, or when the database is simply empty.
-  const [notice, setNotice] = useState(null)
+  // One notice per failing source, so "Notion is down" never hides "Gmail is fine".
+  const [notices, setNotices] = useState([])
+  // Undated items sink to the bottom anyway; hiding them keeps the list glanceable.
+  const [showUndated, setShowUndated] = useState(false)
 
   // Once real data has arrived, a failed refresh keeps the last good list
   // rather than replacing it with fake rows.
@@ -24,7 +30,7 @@ export default function App() {
   // sample.json stays as the fallback for demos and for running in a plain
   // browser, where there is no Electron bridge.
   const useFallback = useCallback(() => {
-    setItems(sortByDue(sample.items))
+    setItems(sortItems(sample.items))
     setUpdatedAt(new Date())
   }, [])
 
@@ -41,21 +47,41 @@ export default function App() {
     try {
       const result = await getTasks()
 
-      if (result?.ok) {
-        const next = result.items ?? []
-        setItems(sortByDue(next))
-        setUpdatedAt(new Date())
-        hasRealData.current = true
-        // An empty database is a successful read, not a failure.
-        setNotice(next.length === 0 ? { kind: 'empty' } : null)
+      const notion = result?.notion ?? { ok: false, kind: 'unknown' }
+      const gmail = result?.gmail ?? { ok: false, kind: 'unknown' }
+
+      const notionItems = notion.ok ? notion.items ?? [] : []
+      const gmailItems = sortItems(gmail.ok ? gmail.items ?? [] : []).slice(0, GMAIL_LIMIT)
+
+      const merged = sortItems([...notionItems, ...gmailItems])
+
+      const failures = []
+      if (!notion.ok) failures.push({ source: 'notion', kind: notion.kind ?? 'unknown', error: notion.error })
+      if (!gmail.ok) failures.push({ source: 'gmail', kind: gmail.kind ?? 'unknown', error: gmail.error })
+
+      for (const failure of failures) {
+        console.error(`Could not load ${failure.source}:`, failure.error ?? failure.kind)
+      }
+
+      // Nothing has ever loaded and something failed: fall back so the window
+      // isn't empty, and let the notice explain why.
+      if (!hasRealData.current && failures.length === 2) {
+        useFallback()
       } else {
-        console.error('Could not load tasks:', result?.error ?? 'unknown error')
-        setNotice({ kind: result?.kind ?? 'unknown' })
-        if (!hasRealData.current) useFallback()
+        setItems(merged)
+        setUpdatedAt(new Date())
+      }
+
+      if (merged.length > 0) hasRealData.current = true
+
+      if (merged.length === 0 && failures.length === 0) {
+        setNotices([{ source: 'empty', kind: 'empty' }])
+      } else {
+        setNotices(failures)
       }
     } catch (error) {
       console.error('Could not load tasks:', error)
-      setNotice({ kind: 'unknown' })
+      setNotices([{ source: 'notion', kind: 'unknown' }])
       if (!hasRealData.current) useFallback()
     } finally {
       setBusy(false)
@@ -64,7 +90,7 @@ export default function App() {
 
   useEffect(() => {
     // Guard: StrictMode runs effects twice in development, and each run would
-    // otherwise cost a Notion + Gemini round trip.
+    // otherwise cost a Notion + Gmail + Gemini round trip.
     if (started.current) return
     started.current = true
     load()
@@ -72,6 +98,9 @@ export default function App() {
 
   const loading = items === null
   const hasList = Boolean(items?.length)
+
+  const undated = (items ?? []).filter((item) => !item.start && !item.due)
+  const visible = showUndated ? items ?? [] : (items ?? []).filter((item) => item.start || item.due)
 
   return (
     <div className="widget">
@@ -93,26 +122,34 @@ export default function App() {
           {loading ? 'Loading…' : `Updated ${formatTime(updatedAt)}`}
         </p>
 
-        {notice && (
-          <p className={`notice notice-${notice.kind}`} role="status">
-            {messageFor(notice.kind, hasList)}
+        {notices.map((notice) => (
+          <p
+            key={`${notice.source}-${notice.kind}`}
+            className={`notice notice-${notice.source === 'empty' ? 'empty' : notice.kind}`}
+            role="status"
+          >
+            {messageFor(notice.kind, hasList, notice.source)}
           </p>
-        )}
+        ))}
 
         {loading ? (
           <p className="empty">Loading your tasks…</p>
         ) : (
-          hasList && <TaskList items={items} />
+          <TaskList items={visible} />
         )}
       </main>
 
       <footer className="footer">
-        <button
-          type="button"
-          className="refresh"
-          onClick={load}
-          disabled={busy}
-        >
+        {undated.length > 0 && (
+          <button
+            type="button"
+            className="undated-toggle"
+            onClick={() => setShowUndated((value) => !value)}
+          >
+            {showUndated ? 'Hide undated' : `${undated.length} undated hidden`}
+          </button>
+        )}
+        <button type="button" className="refresh" onClick={load} disabled={busy}>
           {busy && !loading ? 'Refreshing…' : 'Refresh'}
         </button>
       </footer>
