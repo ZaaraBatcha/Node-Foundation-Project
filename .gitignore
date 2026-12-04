@@ -3,3 +3,6 @@ dist/
 release/
 .env
 .DS_Store
+
+# OAuth tokens created by scripts/gmail-auth.mjs
+.secrets/
