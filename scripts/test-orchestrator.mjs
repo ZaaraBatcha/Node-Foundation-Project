@@ -23,7 +23,8 @@ try {
   console.log(`Workload: ${JSON.stringify(fixture.workload)}\n`)
 
   const startedAt = Date.now()
-  const { items } = await labelItems(fixture.items, { today: fixture.today })
+  // noFallback: measure the MODEL, not the rules it would fall back to.
+  const { items, used } = await labelItems(fixture.items, { today: fixture.today, noFallback: true })
   const elapsed = Date.now() - startedAt
 
   const byId = new Map(items.map((item) => [item.id, item]))
@@ -57,7 +58,7 @@ try {
     }
   }
 
-  console.log(`\nScore: ${agreed}/${rows.length} agreed in ${elapsed} ms`)
+  console.log(`\nScore: ${agreed}/${rows.length} agreed in ${elapsed} ms (labelled by: ${used})`)
 
   const counts = {}
   for (const row of rows) counts[row.got] = (counts[row.got] ?? 0) + 1

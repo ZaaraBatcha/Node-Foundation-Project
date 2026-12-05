@@ -8,47 +8,10 @@ const { ORCHESTRATOR_PROMPT } = require('./orchestrator/prompt')
 const { RESPONSE_SCHEMA } = require('./orchestrator/schema')
 const { parseLabelResponse, validateLabels, applyLabels, OrchestratorError } = require('./orchestrator/validate')
 const { withRetry } = require('./retry')
+const { applyRules } = require('./orchestrator/rules')
+const { localISODate, daysBetween, whenOf, computeWorkload } = require('./orchestrator/dates')
 
 const DEFAULT_MODEL = 'gemini-3.5-flash-lite'
-const MS_PER_DAY = 24 * 60 * 60 * 1000
-
-const pad = (n) => String(n).padStart(2, '0')
-
-/** Local date as YYYY-MM-DD — `toISOString()` would use UTC and shift the day. */
-function localISODate(date = new Date()) {
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
-}
-
-/** Whole days from `fromISO` to `toISO`, both YYYY-MM-DD. UTC avoids DST drift. */
-function daysBetween(fromISO, toISO) {
-  const from = Date.parse(`${fromISO}T00:00:00Z`)
-  const to = Date.parse(`${toISO}T00:00:00Z`)
-  return Math.round((to - from) / MS_PER_DAY)
-}
-
-/** The date an item is judged by: an event's start, otherwise its due date. */
-const whenOf = (item) => (item.start || item.due || '').slice(0, 10)
-
-/**
- * Counted in code, not by the model — arithmetic is not a model's job.
- * Overdue items are not "due within 48h"; they are already late.
- */
-function computeWorkload(items, today = localISODate()) {
-  let dueWithin48h = 0
-  let dueWithin7d = 0
-
-  for (const item of items) {
-    const when = whenOf(item)
-    if (!when) continue
-
-    const days = daysBetween(today, when)
-    if (days < 0) continue
-    if (days <= 2) dueWithin48h += 1
-    if (days <= 7) dueWithin7d += 1
-  }
-
-  return { dueWithin48h, dueWithin7d }
-}
 
 /** The exact payload the prompt describes. */
 function buildInput(items, today = localISODate()) {
@@ -69,13 +32,20 @@ function buildInput(items, today = localISODate()) {
 }
 
 /**
+ * Label every item, using the model and falling back to the fixed rules.
+ *
+ * The fallback exists for the same reason the source agents fall back to their raw
+ * rows: a failed model must not leave the widget unlabelled. Anything the contract
+ * rejects — invented ids, unknown labels, missing rows — is treated as a failure.
+ *
  * @param {Array<object>} items merged items from both sources
- * @param {{ apiKey?: string, model?: string, today?: string }} [options]
- * @returns {Promise<{items: Array<object>}>} the items, with label and reason attached
+ * @param {{ apiKey?: string, model?: string, today?: string, noFallback?: boolean }} [options]
+ *   `noFallback` makes the model's own output measurable (used by the scorer).
+ * @returns {Promise<{items: Array<object>, used: 'model'|'rules'}>}
  */
 async function labelItems(items, options = {}) {
   if (!Array.isArray(items)) throw new OrchestratorError('labelItems: items must be an array')
-  if (items.length === 0) return { items: [] }
+  if (items.length === 0) return { items: [], used: 'model' }
 
   const apiKey = options.apiKey ?? process.env.GEMINI_API_KEY
   if (!apiKey) throw new OrchestratorError('Missing GEMINI_API_KEY — add it to .env (see .env.example)')
@@ -105,11 +75,21 @@ async function labelItems(items, options = {}) {
       },
     )
   } catch (error) {
-    throw new OrchestratorError(`Gemini request failed: ${error?.message ?? error}`, { cause: error })
+    if (options.noFallback) {
+      throw new OrchestratorError(`Gemini request failed: ${error?.message ?? error}`, { cause: error })
+    }
+    console.warn(`[orchestrator] Falling back to fixed rules — ${error?.message ?? error}`)
+    return { ...applyRules(items, input.today), used: 'rules' }
   }
 
-  const labels = validateLabels(parseLabelResponse(response.text), items)
-  return { items: applyLabels(items, labels) }
+  try {
+    const labels = validateLabels(parseLabelResponse(response.text), items)
+    return { items: applyLabels(items, labels), used: 'model' }
+  } catch (error) {
+    if (options.noFallback) throw error
+    console.warn(`[orchestrator] Falling back to fixed rules — ${error.message}`)
+    return { ...applyRules(items, input.today), used: 'rules' }
+  }
 }
 
 module.exports = {
