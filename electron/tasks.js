@@ -12,6 +12,7 @@ const { classifyError } = require('../agents/notion/errors')
 const { readRecentEmails } = require('../agents/gmail/source')
 const { extractGmailItems } = require('../agents/gmail')
 const { classifyGmailError } = require('../agents/gmail/errors')
+const { labelItems } = require('../agents/orchestrator')
 
 /** A failure the widget can explain, tagged with which kind of failure it is. */
 class TaskLoadError extends Error {
@@ -185,16 +186,51 @@ function settle(result, source) {
  * @returns {Promise<{notion: {ok: boolean, items?: Array<object>, kind?: string, error?: string}, gmail: {ok: boolean, items?: Array<object>, kind?: string, error?: string}}>}
  */
 async function getAllTasks() {
-  const [notion, gmail] = await Promise.allSettled([getNotionItems(), getGmailItems()])
+  const [notionResult, gmailResult] = await Promise.allSettled([getNotionItems(), getGmailItems()])
 
-  return {
-    notion: settle(notion, 'Notion'),
-    gmail: settle(gmail, 'Gmail'),
+  const result = {
+    notion: settle(notionResult, 'Notion'),
+    gmail: settle(gmailResult, 'Gmail'),
+  }
+
+  await labelEverything(result)
+
+  return result
+}
+
+/**
+ * Label the merged list once — the orchestrator needs to see both sources to judge
+ * the workload — then write the labels back onto each source's items by id.
+ *
+ * Failures are logged, not thrown: unlabelled rows still render (with the empty
+ * slot), which is better than losing the whole list because the model was down.
+ */
+async function labelEverything(result) {
+  const items = [...(result.notion.items ?? []), ...(result.gmail.items ?? [])]
+  if (items.length === 0) return
+
+  try {
+    const { items: labelled, used } = await labelItems(items)
+    const byId = new Map(labelled.map((item) => [item.id, item]))
+
+    for (const source of [result.notion, result.gmail]) {
+      for (const item of source.items ?? []) {
+        const label = byId.get(item.id)
+        if (!label) continue
+        item.label = label.label
+        item.reason = label.reason
+      }
+    }
+
+    result.labelsUsed = used
+  } catch (error) {
+    console.error('[tasks] Could not label items:', error?.message ?? error)
   }
 }
 
 module.exports = {
   getAllTasks,
+  labelEverything,
   getNotionItems,
   getGmailItems,
   verifyAgentOutput,

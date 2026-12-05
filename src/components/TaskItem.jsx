@@ -13,13 +13,12 @@ export default function TaskItem({ item }) {
         <span className={`item-due due-${due.tone}`}>{due.text}</span>
 
         <span className="item-tags">
-          {/*
-            Reserved space for the label the orchestrator will assign
-            (urgent / handled / needs attention). Until then it is an empty
-            dashed slot, so rows do not jump when labels arrive.
-          */}
+          {/* The orchestrator's judgement. The reason is the evidence for it, so it
+              lives in the tooltip rather than taking a second line at 320px. */}
           {labelSlug ? (
-            <span className={`label-pill label-${labelSlug}`}>{item.label}</span>
+            <span className={`label-pill label-${labelSlug}`}>
+              {item.label === 'needs attention' ? 'attention' : item.label}
+            </span>
           ) : (
             <span className="label-pill label-placeholder" aria-hidden="true" />
           )}
@@ -37,6 +36,10 @@ export default function TaskItem({ item }) {
           </span>
         </span>
       </span>
+
+      {/* Why the label says what it says. Shown on hover — native title tooltips
+          need the window focused, which an always-on-top widget usually is not. */}
+      {item.reason ? <span className="item-reason">{item.reason}</span> : null}
     </li>
   )
 }

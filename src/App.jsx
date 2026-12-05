@@ -21,6 +21,9 @@ export default function App() {
   const [notices, setNotices] = useState([])
   // Undated items sink to the bottom anyway; hiding them keeps the list glanceable.
   const [showUndated, setShowUndated] = useState(false)
+  // Finished work is not something to do next — but hiding it without a count
+  // would look like the task vanished.
+  const [showHandled, setShowHandled] = useState(false)
 
   // Once real data has arrived, a failed refresh keeps the last good list
   // rather than replacing it with fake rows.
@@ -100,7 +103,11 @@ export default function App() {
   const hasList = Boolean(items?.length)
 
   const undated = (items ?? []).filter((item) => !item.start && !item.due)
-  const visible = showUndated ? items ?? [] : (items ?? []).filter((item) => item.start || item.due)
+  const handled = (items ?? []).filter((item) => item.label === 'handled')
+
+  const visible = (items ?? []).filter(
+    (item) => (showUndated || item.start || item.due) && (showHandled || item.label !== 'handled'),
+  )
 
   return (
     <div className="widget">
@@ -140,14 +147,27 @@ export default function App() {
       </main>
 
       <footer className="footer">
-        {undated.length > 0 && (
-          <button
-            type="button"
-            className="undated-toggle"
-            onClick={() => setShowUndated((value) => !value)}
-          >
-            {showUndated ? 'Hide undated' : `${undated.length} undated hidden`}
-          </button>
+        {(undated.length > 0 || handled.length > 0) && (
+          <div className="hidden-toggles">
+            {undated.length > 0 && (
+              <button
+                type="button"
+                className="undated-toggle"
+                onClick={() => setShowUndated((value) => !value)}
+              >
+                {showUndated ? 'Hide undated' : `${undated.length} undated`}
+              </button>
+            )}
+            {handled.length > 0 && (
+              <button
+                type="button"
+                className="undated-toggle"
+                onClick={() => setShowHandled((value) => !value)}
+              >
+                {showHandled ? 'Hide handled' : `${handled.length} handled`}
+              </button>
+            )}
+          </div>
         )}
         <button type="button" className="refresh" onClick={load} disabled={busy}>
           {busy && !loading ? 'Refreshing…' : 'Refresh'}
