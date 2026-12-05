@@ -96,7 +96,26 @@ export default function App() {
     // otherwise cost a Notion + Gmail + Gemini round trip.
     if (started.current) return
     started.current = true
-    load()
+
+    // Paint the last briefing straight away, then refresh behind it. Without a
+    // cache this is a no-op and the loading state shows as before.
+    const getCached = window.widget?.getCachedTasks
+
+    if (!getCached) {
+      load()
+      return
+    }
+
+    getCached()
+      .then((cached) => {
+        if (cached?.items?.length) {
+          setItems(sortItems(cached.items))
+          setUpdatedAt(new Date(cached.savedAt))
+          hasRealData.current = true
+        }
+      })
+      .catch((error) => console.warn('Could not read the cached briefing:', error))
+      .finally(() => load())
   }, [load])
 
   const loading = items === null
