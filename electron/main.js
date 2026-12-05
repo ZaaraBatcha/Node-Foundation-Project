@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain } = require('electron')
+const { app, BrowserWindow, ipcMain, Menu } = require('electron')
 const path = require('node:path')
 const { loadEnv } = require('./env')
 const { saveCache, readCache } = require('./cache')
@@ -13,6 +13,40 @@ const ALWAYS_ON_TOP = true
 const WINDOW_SIZE = { width: 320, height: 480 }
 
 let win = null
+
+// One widget, one window. Without this, starting from the login item and then
+// opening the app by hand would leave two copies running.
+const hasSingleInstanceLock = app.requestSingleInstanceLock()
+
+if (!hasSingleInstanceLock) {
+  app.quit()
+}
+
+/** A checkbox in the macOS menu bar — the widget has no settings UI of its own. */
+function buildApplicationMenu() {
+  const template = [
+    ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
+    {
+      label: 'Widget',
+      submenu: [
+        {
+          label: 'Start at login',
+          type: 'checkbox',
+          checked: app.getLoginItemSettings().openAtLogin,
+          click: (menuItem) => {
+            // macOS stores this itself, so it survives restarts.
+            app.setLoginItemSettings({ openAtLogin: menuItem.checked })
+            console.log(`[login] Start at login: ${menuItem.checked}`)
+          },
+        },
+        { type: 'separator' },
+        { role: 'quit' },
+      ],
+    },
+  ]
+
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+}
 
 function createWindow() {
   win = new BrowserWindow({
@@ -106,13 +140,24 @@ ipcMain.handle('tasks:cached', () => {
 
 // --- App lifecycle -------------------------------------------------------
 
-app.whenReady().then(() => {
-  createWindow()
-
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+if (hasSingleInstanceLock) {
+  app.on('second-instance', () => {
+    // A second launch focuses the existing widget instead of opening another.
+    if (!win) return
+    if (win.isMinimized()) win.restore()
+    win.show()
+    win.focus()
   })
-})
+
+  app.whenReady().then(() => {
+    buildApplicationMenu()
+    createWindow()
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    })
+  })
+}
 
 app.on('window-all-closed', () => {
   // Quit on macOS too: this is a widget, not a document app.
