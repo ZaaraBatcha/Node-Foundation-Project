@@ -17,7 +17,8 @@
     "agent:gmail": "node --env-file-if-exists=.env scripts/test-gmail-agent.mjs",
     "test:orchestrator-contract": "node scripts/test-orchestrator-contract.mjs",
     "test:orchestrator": "node --env-file-if-exists=.env scripts/test-orchestrator.mjs",
-    "test:orchestrator-rules": "node --env-file-if-exists=.env scripts/test-orchestrator-rules.mjs"
+    "test:orchestrator-rules": "node --env-file-if-exists=.env scripts/test-orchestrator-rules.mjs",
+    "test:cache": "node scripts/test-cache.mjs"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",

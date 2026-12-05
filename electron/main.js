@@ -1,6 +1,7 @@
 const { app, BrowserWindow, ipcMain } = require('electron')
 const path = require('node:path')
 const { loadEnv } = require('./env')
+const { saveCache, readCache } = require('./cache')
 
 // Load .env before anything reads a key. Electron does not pass --env-file.
 loadEnv()
@@ -78,7 +79,29 @@ ipcMain.on('window:close', () => {
 ipcMain.handle('tasks:get', async () => {
   const { getAllTasks } = require('./tasks')
   // Never throws: each source reports its own success or failure.
-  return getAllTasks()
+  const result = await getAllTasks()
+
+  // Remember what the user saw, so the next launch can show it immediately.
+  const items = [...(result.notion.items ?? []), ...(result.gmail.items ?? [])]
+  if (items.length > 0) {
+    try {
+      saveCache(app.getPath('userData'), items)
+    } catch (error) {
+      console.warn('[cache] Could not save the briefing:', error?.message ?? error)
+    }
+  }
+
+  return result
+})
+
+// The last briefing, for an instant first paint. null when there is no usable cache.
+ipcMain.handle('tasks:cached', () => {
+  try {
+    return readCache(app.getPath('userData'))
+  } catch (error) {
+    console.warn('[cache] Could not read the briefing:', error?.message ?? error)
+    return null
+  }
 })
 
 // --- App lifecycle -------------------------------------------------------
