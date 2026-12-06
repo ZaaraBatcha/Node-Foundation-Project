@@ -24,7 +24,7 @@ if (envStatus.found && envStatus.applied.length > 0) {
 // relax this so the widget can sit in the background — flip this one flag.
 const ALWAYS_ON_TOP = true
 
-const WINDOW_SIZE = { width: 320, height: 480 }
+const WINDOW_SIZE = { width: 360, height: 540 }
 
 let win = null
 

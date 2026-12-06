@@ -6,7 +6,7 @@ export default function TaskItem({ item }) {
   const labelSlug = item.label ? item.label.replace(/\s+/g, '-') : null
 
   return (
-    <li className={`item tone-${due.tone}`}>
+    <li className={`item tone-${due.tone}${item.leaving ? ' item-leaving' : ''}`}>
       <span className="item-title">{item.title}</span>
 
       <span className="item-meta">
