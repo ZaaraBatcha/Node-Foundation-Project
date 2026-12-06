@@ -10,7 +10,26 @@
 const fs = require('node:fs')
 const path = require('node:path')
 
-const DEFAULT_PATH = path.join(__dirname, '..', '.env')
+/**
+ * Where .env lives.
+ *
+ * In development that is the repo root. A packaged app has no repo, so its
+ * configuration lives in the app's user-data directory instead.
+ */
+function defaultEnvPath() {
+  if (process.env.WIDGET_ENV_FILE) return process.env.WIDGET_ENV_FILE
+
+  if (process.versions.electron) {
+    try {
+      const { app } = require('electron')
+      if (app?.isPackaged) return path.join(app.getPath('userData'), '.env')
+    } catch {
+      // Not in a packaged app, or electron is unavailable: fall through.
+    }
+  }
+
+  return path.join(__dirname, '..', '.env')
+}
 
 function parseEnv(text) {
   const values = {}
@@ -41,7 +60,7 @@ function parseEnv(text) {
  * Load .env into process.env.
  * @returns {{ found: boolean, path: string, applied: string[] }}
  */
-function loadEnv(filePath = DEFAULT_PATH) {
+function loadEnv(filePath = defaultEnvPath()) {
   if (!fs.existsSync(filePath)) {
     return { found: false, path: filePath, applied: [] }
   }
@@ -59,4 +78,4 @@ function loadEnv(filePath = DEFAULT_PATH) {
   return { found: true, path: filePath, applied }
 }
 
-module.exports = { loadEnv, parseEnv, DEFAULT_PATH }
+module.exports = { loadEnv, parseEnv, defaultEnvPath }

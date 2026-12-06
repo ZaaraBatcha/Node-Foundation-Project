@@ -40,5 +40,26 @@
     "electron-builder": "^26.18.0",
     "vite": "^8.4.0",
     "wait-on": "^9.5.1"
+  },
+  "author": "Zaara Batcha",
+  "build": {
+    "appId": "com.zaara.nodefoundation",
+    "productName": "Briefing",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "agents/**/*",
+      "package.json"
+    ],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "target": [
+        "dmg",
+        "zip"
+      ]
+    }
   }
 }

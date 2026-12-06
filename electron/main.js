@@ -3,8 +3,22 @@ const path = require('node:path')
 const { loadEnv } = require('./env')
 const { saveCache, readCache } = require('./cache')
 
+// The app's data folder takes its name from here. Without this it is derived from
+// package.json's "name" (node-foundation-project), which does not match the product
+// name and would put configuration somewhere nobody expects.
+app.setName('Briefing')
+
 // Load .env before anything reads a key. Electron does not pass --env-file.
-loadEnv()
+// Say where configuration came from: in a packaged app this is the difference
+// between "works" and "silently has no credentials".
+const envStatus = loadEnv()
+if (envStatus.found && envStatus.applied.length > 0) {
+  console.log(`[env] loaded ${envStatus.applied.join(', ')} from ${envStatus.path}`)
+} else if (envStatus.found) {
+  console.log(`[env] ${envStatus.path} found, but every key was already set by the environment`)
+} else {
+  console.warn(`[env] no configuration file at ${envStatus.path}`)
+}
 
 // Feature 0 requires the window to stay above other apps. A later ticket may
 // relax this so the widget can sit in the background — flip this one flag.
@@ -111,12 +125,14 @@ ipcMain.on('window:close', () => {
 // rather than receiving an Electron error object.
 
 ipcMain.handle('tasks:get', async () => {
-  const { getAllTasks } = require('./tasks')
+  const { getAllTasks, collectItems } = require('./tasks')
   // Never throws: each source reports its own success or failure.
   const result = await getAllTasks()
 
   // Remember what the user saw, so the next launch can show it immediately.
-  const items = [...(result.notion.items ?? []), ...(result.gmail.items ?? [])]
+  // collectItems covers every source — hardcoding notion+gmail is how the cache
+  // silently fell behind when the page and calendar were added.
+  const items = collectItems(result)
   if (items.length > 0) {
     try {
       saveCache(app.getPath('userData'), items)
