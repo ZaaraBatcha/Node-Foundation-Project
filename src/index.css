@@ -303,6 +303,13 @@ body {
   color: rgba(255, 255, 255, 0.7);
 }
 
+/* Same source as Notion, different place. The badge text carries the difference, so
+   the styling stays consistent with the database badge. */
+.source-notion-page {
+  background: rgba(255, 255, 255, 0.16);
+  color: rgba(255, 255, 255, 0.78);
+}
+
 .source-gmail {
   background: rgba(255, 69, 58, 0.15);
   color: #ff9d94;
@@ -324,11 +331,48 @@ body {
   border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
 
-.hidden-toggles {
+/* One bar for everything hidden by default: undated rows and finished ones. */
+.hidden-bar + .items {
+  margin-top: 8px;
+}
+
+.hidden-bar {
   display: flex;
-  justify-content: center;
-  gap: 10px;
-  margin-bottom: 4px;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 8px;
+  margin-bottom: 2px;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  text-align: left;
+}
+
+.hidden-bar:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.hidden-arrow {
+  font-size: 8px;
+}
+
+.hidden-label {
+  flex: 0 0 auto;
+}
+
+.hidden-detail {
+  margin-left: auto;
+  color: rgba(255, 255, 255, 0.28);
+  text-transform: none;
+  letter-spacing: 0;
 }
 
 .undated-toggle {

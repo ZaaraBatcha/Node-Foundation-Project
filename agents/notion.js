@@ -260,7 +260,9 @@ function buildPageItems(blocks, rows) {
       end: '',
       status: block.checked ? 'done' : 'not started',
       module: '',
-      source: 'notion',
+      // Distinct from the database so the row can show where it came from, and so
+      // a page failure does not mark the database's items as stale.
+      source: 'notion-page',
     }
   })
 }

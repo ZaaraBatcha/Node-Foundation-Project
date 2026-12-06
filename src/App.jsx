@@ -4,6 +4,7 @@ import TaskList from './components/TaskList.jsx'
 import { sortItems } from './lib/items.js'
 import { messageFor } from './lib/notion-messages.js'
 import { mergeRefresh } from './lib/refresh.mjs'
+import { dedupeItems } from './lib/dedupe.mjs'
 
 // Gmail is a filtered feed, not a task list. Without a cap it can crowd out the
 // things the user actually wrote down.
@@ -20,11 +21,8 @@ export default function App() {
   const [busy, setBusy] = useState(false)
   // One notice per failing source, so "Notion is down" never hides "Gmail is fine".
   const [notices, setNotices] = useState([])
-  // Undated items sink to the bottom anyway; hiding them keeps the list glanceable.
-  const [showUndated, setShowUndated] = useState(false)
-  // Finished work is not something to do next — but hiding it without a count
-  // would look like the task vanished.
-  const [showHandled, setShowHandled] = useState(false)
+  // One bar for everything that is hidden by default: undated rows and finished ones.
+  const [showHidden, setShowHidden] = useState(false)
 
   // Once real data has arrived, a failed refresh keeps the last good list
   // rather than replacing it with fake rows.
@@ -54,14 +52,20 @@ export default function App() {
       const notion = result?.notion ?? { ok: false, kind: 'unknown' }
       const gmail = result?.gmail ?? { ok: false, kind: 'unknown' }
 
+      const page = result?.page ?? { ok: true, items: [] }
+
       const notionItems = notion.ok ? notion.items ?? [] : []
       const gmailItems = sortItems(gmail.ok ? gmail.items ?? [] : []).slice(0, GMAIL_LIMIT)
+      const pageItems = page.ok ? page.items ?? [] : []
 
-      const merged = sortItems([...notionItems, ...gmailItems])
+      // Same task in two places shows once; the database row is preferred because it
+      // carries dates, status and module.
+      const merged = sortItems(dedupeItems([...notionItems, ...gmailItems, ...pageItems]))
 
       const failures = []
       if (!notion.ok) failures.push({ source: 'notion', kind: notion.kind ?? 'unknown', error: notion.error })
       if (!gmail.ok) failures.push({ source: 'gmail', kind: gmail.kind ?? 'unknown', error: gmail.error })
+      if (!page.ok) failures.push({ source: 'notion-page', kind: page.kind ?? 'unknown', error: page.error })
 
       for (const failure of failures) {
         console.error(`Could not load ${failure.source}:`, failure.error ?? failure.kind)
@@ -129,12 +133,19 @@ export default function App() {
   const loading = items === null
   const hasList = Boolean(items?.length)
 
-  const undated = (items ?? []).filter((item) => !item.start && !item.due)
+  // Quick-capture items are usually undated by nature and are the list the user is
+  // actively working from, so they are never hidden behind the undated toggle.
+  const isUndated = (item) => !item.start && !item.due && item.source !== 'notion-page'
+
+  const undated = (items ?? []).filter(isUndated)
   const handled = (items ?? []).filter((item) => item.label === 'handled')
 
-  const visible = (items ?? []).filter(
-    (item) => (showUndated || item.start || item.due) && (showHandled || item.label !== 'handled'),
-  )
+  const isHidden = (item) => isUndated(item) || item.label === 'handled'
+
+  const hidden = (items ?? []).filter(isHidden)
+  // The bar divides the two lists: visible rows above it, revealed rows below it.
+  // It never moves out from under the visible list.
+  const visible = (items ?? []).filter((item) => !isHidden(item))
 
   return (
     <div className="widget">
@@ -171,31 +182,30 @@ export default function App() {
         ) : (
           <TaskList items={visible} />
         )}
+
+        {!loading && hidden.length > 0 && (
+          <>
+            <button
+              type="button"
+              className="hidden-bar"
+              onClick={() => setShowHidden((value) => !value)}
+            >
+              <span className="hidden-arrow">{showHidden ? '▾' : '▸'}</span>
+              <span className="hidden-label">
+                {showHidden ? 'Hide' : 'Show'} {hidden.length} hidden
+              </span>
+              <span className="hidden-detail">
+                {undated.length} undated · {handled.length} handled
+              </span>
+            </button>
+
+            {showHidden && <TaskList items={hidden} />}
+          </>
+        )}
       </main>
 
       <footer className="footer">
-        {(undated.length > 0 || handled.length > 0) && (
-          <div className="hidden-toggles">
-            {undated.length > 0 && (
-              <button
-                type="button"
-                className="undated-toggle"
-                onClick={() => setShowUndated((value) => !value)}
-              >
-                {showUndated ? 'Hide undated' : `${undated.length} undated`}
-              </button>
-            )}
-            {handled.length > 0 && (
-              <button
-                type="button"
-                className="undated-toggle"
-                onClick={() => setShowHandled((value) => !value)}
-              >
-                {showHandled ? 'Hide handled' : `${handled.length} handled`}
-              </button>
-            )}
-          </div>
-        )}
+
         <button type="button" className="refresh" onClick={load} disabled={busy}>
           {busy && !loading ? 'Refreshing…' : 'Refresh'}
         </button>
