@@ -1,3 +1,41 @@
+/* ---------------------------------------------------------------------------
+   Briefing — autumn walnut theme
+
+   Palette, type and surfaces all live in tokens at the top, so the look can be
+   adjusted in one place. The wood grain is CSS only (gradients + an inline SVG
+   noise layer), so there are no image assets to bundle or lose.
+--------------------------------------------------------------------------- */
+
+:root {
+  --wood-1: #5a3c29;
+  --wood-2: #452b1d;
+  --wood-edge: rgba(255, 220, 180, 0.08);
+
+  --card: #f0e3cb;
+  --card-urgent: #f7e2cd;
+  --card-attention: #f6e9cd;
+  --card-done: #e9dcc4;
+
+  --ink: #3a2818;
+  --ink-soft: #6f5c3e;
+  --on-wood: rgba(255, 236, 214, 0.85);
+  --on-wood-soft: rgba(255, 234, 210, 0.55);
+  --on-wood-faint: rgba(255, 234, 210, 0.38);
+
+  --urgent: #a5462a;
+  --attention: #b8872f;
+  --handled: #525c3c;
+
+  --frame: #2c1a0e;
+  --sill-top: #cba57a;
+  --sill-lip: #b1895f;
+  --sill-face: #775438;
+  --sill-face-dark: #63452c;
+
+  --font-display: 'Madimi One', system-ui, sans-serif;
+  --font-ui: 'DM Sans', -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -10,15 +48,17 @@ body,
 }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
+  font-family: var(--font-ui);
   /* Must stay transparent so the window's rounded corners do not show black */
   background: transparent;
-  color: #f2f2f7;
+  color: var(--ink);
   -webkit-font-smoothing: antialiased;
   /* A widget is not a document: no accidental text selection */
   user-select: none;
   cursor: default;
 }
+
+/* --- Shell ------------------------------------------------------------- */
 
 .widget {
   height: 100%;
@@ -26,9 +66,15 @@ body {
   flex-direction: column;
   border-radius: 14px;
   overflow: hidden;
-  background: #1c1c1e;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  /* Walnut: base gradient, grain lines, a wider figure, and film grain */
+  background-color: var(--wood-1);
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.08'/%3E%3C/svg%3E"),
+    repeating-linear-gradient(93deg, rgba(0, 0, 0, 0.1) 0 1px, transparent 1px 6px),
+    repeating-linear-gradient(88deg, rgba(255, 225, 190, 0.05) 0 2px, transparent 2px 13px),
+    linear-gradient(160deg, var(--wood-1), var(--wood-2));
+  border: 1px solid var(--wood-edge);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
 }
 
 /* --- Drag strip ------------------------------------------------------- */
@@ -40,17 +86,17 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 10px 12px;
-  background: rgba(255, 255, 255, 0.04);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  padding: 8px 12px;
+  background: rgba(0, 0, 0, 0.18);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.25);
   flex: 0 0 auto;
 }
 
 .title {
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  color: rgba(255, 255, 255, 0.85);
+  font-family: var(--font-display);
+  font-size: 13px;
+  letter-spacing: 0.01em;
+  color: var(--on-wood);
 }
 
 .close {
@@ -61,8 +107,8 @@ body {
   padding: 0;
   border: none;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.12);
-  color: rgba(255, 255, 255, 0.85);
+  background: rgba(255, 236, 214, 0.16);
+  color: var(--on-wood);
   font-size: 13px;
   line-height: 1;
   cursor: pointer;
@@ -72,31 +118,295 @@ body {
 }
 
 .close:hover {
-  background: #ff453a;
-  color: #fff;
+  background: var(--urgent);
+  color: #fff7ef;
 }
 
 /* --- Content ---------------------------------------------------------- */
 
 .content {
   flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  padding: 10px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* The only scrolling surface: the window and footer stay put. */
+.list-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
-  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-right: 2px;
 }
 
 .updated {
-  margin: 0 0 8px;
-  font-size: 9.5px;
-  letter-spacing: 0.05em;
+  margin: 0;
+  font-size: 10px;
+  letter-spacing: 0.07em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.38);
+  color: var(--on-wood-soft);
 }
 
-/* Short, calm notice above the list. Never replaces the list itself. */
+/* --- Window scene ------------------------------------------------------ */
+
+.scene {
+  position: relative;
+  flex: 0 0 auto;
+  /* The glass is inset by --sill-overhang; the sill spans full width, so the
+     overhang is equal on both sides by construction. */
+  --sill-overhang: 10px;
+}
+
+.scene-glass {
+  position: relative;
+  height: 124px;
+  overflow: hidden;
+  border: 7px solid var(--frame);
+  border-bottom: none;
+  border-radius: 12px 12px 0 0;
+  margin: 0 var(--sill-overhang);
+}
+
+.scene-glass svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Cloud layers drift at different speeds, which reads as depth without any
+   frames or images. */
+.sky-layer {
+  will-change: transform;
+}
+
+.sky-layer.far {
+  animation: drift-far 14s ease-in-out infinite alternate;
+}
+
+.sky-layer.mid {
+  animation: drift-mid 10s ease-in-out infinite alternate;
+}
+
+.sky-layer.near {
+  animation: drift-near 8s ease-in-out infinite alternate;
+}
+
+@keyframes drift-far {
+  from {
+    transform: translateX(-26px);
+  }
+  to {
+    transform: translateX(26px);
+  }
+}
+
+@keyframes drift-mid {
+  from {
+    transform: translateX(18px);
+  }
+  to {
+    transform: translateX(-18px);
+  }
+}
+
+@keyframes drift-near {
+  from {
+    transform: translateX(-12px);
+  }
+  to {
+    transform: translateX(12px);
+  }
+}
+
+/* Each drop runs its own timeline (duration and negative delay set inline), so the
+   rain looks scattered rather than falling as one sheet. */
+.rain-drop {
+  opacity: 0;
+  animation: drop-fall var(--drop-duration, 800ms) linear infinite;
+  animation-delay: var(--drop-delay, 0ms);
+}
+
+@keyframes drop-fall {
+  0% {
+    transform: translateY(-26px);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.5;
+  }
+  75% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translateY(150px);
+    opacity: 0;
+  }
+}
+
+/* The sill: a lip that overhangs, a drip shadow where it meets the glass, and a
+   cast shadow onto the wood. */
+.scene-sill {
+  position: relative;
+  height: 22px;
+  width: 100%;
+  box-shadow: 0 10px 16px rgba(0, 0, 0, 0.45);
+}
+
+.scene-sill-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 0 0 2px 2px;
+  background: linear-gradient(180deg, var(--sill-face), var(--sill-face-dark));
+}
+
+.scene-sill-lip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -6px;
+  height: 11px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, var(--sill-top), var(--sill-lip));
+  box-shadow: inset 0 1px 0 rgba(255, 240, 214, 0.45);
+}
+
+.scene-sill-drip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 5px;
+  height: 7px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0));
+}
+
+/* The bird perches on the lip, in front of the frame. */
+.scene-bird {
+  position: absolute;
+  left: 14px;
+  bottom: 24px;
+  width: 50px;
+  height: 46px;
+  z-index: 3;
+  cursor: pointer;
+  transform-origin: 50% 100%;
+  /* Occasional idle hop; a bigger jump on hover. */
+  animation: hop 7s ease-in-out infinite;
+}
+
+.scene-bird:hover:not(.scene-bird-jump) {
+  animation: jump 420ms ease-out;
+}
+
+/* Picked up: a soft glow and a hint that arrows work. */
+.scene-bird-picked {
+  animation: none;
+  filter: drop-shadow(0 0 6px rgba(255, 240, 214, 0.75));
+}
+
+.scene-bird-picked::after {
+  content: '';
+}
+
+.scene-bird-jump {
+  animation: jump 420ms ease-out;
+}
+
+/* A small waddle while walking, so he is not just sliding sideways. */
+/* The plant on the right of the sill, swaying very slightly. */
+.scene-plant {
+  position: absolute;
+  right: 14px;
+  bottom: 24px;
+  width: 42px;
+  height: 47px;
+  z-index: 3;
+  transform-origin: 50% 100%;
+  /* A soft shadow lifts it off the sky and the sill. */
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
+  animation: sway 9s ease-in-out infinite;
+}
+
+@keyframes sway {
+  0%,
+  100% {
+    transform: rotate(-1.6deg);
+  }
+  50% {
+    transform: rotate(1.6deg);
+  }
+}
+
+.scene-bird-walking {
+  animation: waddle 340ms ease-in-out infinite;
+}
+
+@keyframes waddle {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-2.5deg);
+  }
+  50% {
+    transform: translateY(-1.5px) rotate(2.5deg);
+  }
+}
+
+@keyframes jump {
+  0% {
+    transform: translateY(0) scaleY(1);
+  }
+  25% {
+    transform: translateY(-9px) scaleY(1.04);
+  }
+  55% {
+    transform: translateY(0) scaleY(0.96);
+  }
+  75% {
+    transform: translateY(-3px) scaleY(1.01);
+  }
+  100% {
+    transform: translateY(0) scaleY(1);
+  }
+}
+
+@keyframes hop {
+  0%,
+  86%,
+  100% {
+    transform: translateY(0);
+  }
+  91% {
+    transform: translateY(-2.5px);
+  }
+  96% {
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sky-layer,
+  .rain-drop,
+  .scene-bird,
+  .scene-plant {
+    animation: none;
+  }
+
+  .rain-drop {
+    opacity: 0.35;
+  }
+}
+
+/* --- Notices ---------------------------------------------------------- */
+
 .notice {
-  margin: 0 0 8px;
+  margin: 0;
   padding: 6px 8px;
-  border-radius: 6px;
+  border-radius: 7px;
   font-size: 10.5px;
   line-height: 1.35;
 }
@@ -105,20 +415,24 @@ body {
 .notice-unknown,
 .notice-rate_limited,
 .notice-ai_busy {
-  background: rgba(255, 190, 90, 0.12);
-  color: rgba(255, 205, 140, 0.95);
+  background: #f7ecd3;
+  border: 1px solid #e4d0a4;
+  color: #7a5b1f;
 }
 
 .notice-signed_out,
 .notice-scope_missing {
-  background: rgba(255, 90, 90, 0.13);
-  color: rgba(255, 150, 150, 0.95);
+  background: #f6dfd8;
+  border: 1px solid #e3bfb4;
+  color: #8d3f2a;
 }
 
 .notice-empty {
-  background: rgba(255, 255, 255, 0.05);
-  color: rgba(255, 255, 255, 0.55);
+  background: rgba(255, 246, 232, 0.14);
+  color: var(--on-wood-soft);
 }
+
+/* --- Rows ------------------------------------------------------------- */
 
 .items {
   list-style: none;
@@ -126,38 +440,56 @@ body {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 6px;
 }
 
 .item {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 9px 10px;
-  border-radius: 9px;
-  background: rgba(255, 255, 255, 0.05);
-  /* Accent colour signals urgency at a glance */
-  border-left: 3px solid transparent;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--card);
+  border: 1px solid #dcc9a9;
+  border-left: 3px solid #cfb794;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.32);
 }
 
-/* The reason for the label: hidden until the row is hovered, so it costs no space
-   in the resting list and the title is never pushed out by default. */
-.item-reason {
-  display: none;
-  font-size: 9px;
-  line-height: 1.35;
-  color: rgba(255, 255, 255, 0.45);
-  font-style: italic;
+/* Ticked done: slide right and fade, then the row is removed. Only ever used when
+   an item that was visible comes back handled — never on first load. */
+.item-leaving {
+  animation: slide-away 300ms ease-out forwards;
+  pointer-events: none;
 }
 
-.item:hover .item-reason {
-  display: block;
+@keyframes slide-away {
+  from {
+    transform: translateX(0);
+    opacity: 1;
+  }
+  to {
+    transform: translateX(28px);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .item-leaving {
+    animation: fade-away 200ms linear forwards;
+  }
+
+  @keyframes fade-away {
+    to {
+      opacity: 0;
+    }
+  }
 }
 
 .item-title {
-  font-size: 12.5px;
-  font-weight: 500;
-  line-height: 1.3;
+  font-family: var(--font-display);
+  font-size: 13px;
+  line-height: 1.32;
+  color: var(--ink);
   /* Long titles wrap to two lines maximum so rows stay a consistent height */
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -168,17 +500,18 @@ body {
 .item-meta {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 .item-due {
   /* Shrinks and ellipsises before the tags do */
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 10.5px;
+  font-size: 10px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  color: var(--ink-soft);
 }
 
 .item-tags {
@@ -188,7 +521,21 @@ body {
   gap: 4px;
 }
 
-/* --- Label slot ------------------------------------------------------- */
+/* The reason for the label: hidden until the row is hovered, so it costs no space
+   in the resting list. Lora-style italic is not available, so DM Sans italic. */
+.item-reason {
+  display: none;
+  font-size: 9px;
+  line-height: 1.35;
+  font-style: italic;
+  color: #6f5c3e;
+}
+
+.item:hover .item-reason {
+  display: block;
+}
+
+/* --- Labels ----------------------------------------------------------- */
 
 .label-pill {
   padding: 1px 6px;
@@ -200,76 +547,80 @@ body {
   white-space: nowrap;
 }
 
-/* Reserved, empty slot until the agents start assigning labels */
 .label-placeholder {
   width: 46px;
   height: 13px;
   padding: 0;
-  border: 1px dashed rgba(255, 255, 255, 0.16);
+  border: 1px dashed rgba(58, 40, 24, 0.25);
   background: transparent;
 }
 
 .label-urgent {
-  background: rgba(255, 69, 58, 0.18);
-  color: #ff8a80;
+  background: #efd2bd;
+  color: #8b3d22;
 }
 
 .label-needs-attention {
-  background: rgba(255, 214, 10, 0.16);
-  color: #ffe066;
+  background: #eeddb6;
+  color: #71501a;
 }
 
 .label-handled {
-  background: rgba(48, 209, 88, 0.16);
-  color: #7ee787;
+  background: #dcdcc2;
+  color: #525c3c;
 }
 
-/* --- Tones ------------------------------------------------------------ */
+/* --- Tones (urgency of the date) -------------------------------------- */
 
 .tone-overdue {
-  border-left-color: #ff453a;
+  border-left-color: var(--urgent);
+  background: var(--card-urgent);
+  border-color: #e8c5a8;
 }
 
 .due-overdue {
-  color: #ff8a80;
+  color: #8b3d22;
   font-weight: 500;
 }
 
 .tone-today {
-  border-left-color: #ffd60a;
+  border-left-color: var(--urgent);
+  background: var(--card-urgent);
+  border-color: #e8c5a8;
 }
 
 .due-today {
-  color: #ffe066;
+  color: #8b3d22;
   font-weight: 500;
 }
 
 .tone-soon {
-  border-left-color: rgba(255, 214, 10, 0.5);
+  border-left-color: var(--attention);
+  background: var(--card-attention);
+  border-color: #e3cfa4;
 }
 
 .due-soon {
-  color: rgba(255, 224, 102, 0.85);
+  color: #7a5719;
 }
 
-.tone-later {
-  border-left-color: rgba(255, 255, 255, 0.12);
+.tone-later,
+.tone-none {
+  border-left-color: #cfb794;
+  background: var(--card);
+  border-color: #dcc9a9;
 }
 
 .due-later {
-  color: rgba(255, 255, 255, 0.5);
-}
-
-.tone-none {
-  border-left-color: rgba(255, 255, 255, 0.12);
+  color: var(--ink-soft);
 }
 
 .due-none {
-  color: rgba(255, 255, 255, 0.35);
+  color: #8b7758;
   font-style: italic;
 }
 
-/* --- Source badge ----------------------------------------------------- */
+/* --- Badges ------------------------------------------------------------ */
 
 .source-badge {
   padding: 1px 6px;
@@ -281,64 +632,55 @@ body {
   white-space: nowrap;
 }
 
-/* Module tag: outline rather than filled, so it reads as context and does not
-   compete with the filled source badge beside it. */
 .module-badge {
   max-width: 74px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   padding: 0 5px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(58, 40, 24, 0.22);
   border-radius: 999px;
   font-size: 8.5px;
   font-weight: 500;
   letter-spacing: 0.03em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.55);
+  color: #7a6650;
 }
 
 .source-notion {
-  background: rgba(255, 255, 255, 0.1);
-  color: rgba(255, 255, 255, 0.7);
+  background: #e6d7bd;
+  color: #75603f;
 }
 
-/* Same source as Notion, different place. The badge text carries the difference, so
-   the styling stays consistent with the database badge. */
 .source-notion-page {
-  background: rgba(255, 255, 255, 0.16);
-  color: rgba(255, 255, 255, 0.78);
+  background: #e2d2b6;
+  color: #6f5a37;
 }
 
 .source-calendar {
-  background: rgba(120, 170, 255, 0.16);
-  color: #a8c8ff;
+  background: #dfd2b9;
+  color: #6b5735;
 }
 
 .source-gmail {
-  background: rgba(255, 69, 58, 0.15);
-  color: #ff9d94;
+  background: #f0d6cb;
+  color: #8d3f2a;
 }
+
+/* --- Empty / loading -------------------------------------------------- */
 
 .empty {
   margin: 0;
   padding: 20px 0;
   text-align: center;
   font-size: 12px;
-  color: rgba(255, 255, 255, 0.4);
+  color: var(--on-wood-soft);
 }
 
-/* --- Footer ----------------------------------------------------------- */
+/* --- Hidden bar (divider) --------------------------------------------- */
 
-.footer {
-  flex: 0 0 auto;
-  padding: 8px 10px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
-}
-
-/* One bar for everything hidden by default: undated rows and finished ones. */
 .hidden-bar + .items {
-  margin-top: 8px;
+  margin-top: 6px;
 }
 
 .hidden-bar {
@@ -346,23 +688,23 @@ body {
   align-items: center;
   gap: 6px;
   width: 100%;
-  margin-top: 8px;
-  margin-bottom: 2px;
+  margin-top: 6px;
   padding: 4px 8px;
-  border: none;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.04);
-  color: rgba(255, 255, 255, 0.45);
+  border: 1px solid rgba(255, 236, 214, 0.18);
+  border-radius: 7px;
+  background: rgba(255, 246, 232, 0.22);
+  color: var(--on-wood);
+  font-family: var(--font-ui);
   font-size: 9.5px;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   cursor: pointer;
   text-align: left;
 }
 
 .hidden-bar:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: rgba(255, 255, 255, 0.65);
+  background: rgba(255, 246, 232, 0.3);
+  color: #fff2e0;
 }
 
 .hidden-arrow {
@@ -375,63 +717,58 @@ body {
 
 .hidden-detail {
   margin-left: auto;
-  color: rgba(255, 255, 255, 0.28);
+  color: rgba(255, 234, 210, 0.6);
   text-transform: none;
   letter-spacing: 0;
 }
 
-.undated-toggle {
-  margin-bottom: 0;
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: rgba(255, 255, 255, 0.35);
-  font-size: 9.5px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  cursor: pointer;
-}
+/* --- Footer ----------------------------------------------------------- */
 
-.undated-toggle:hover {
-  color: rgba(255, 255, 255, 0.55);
+.footer {
+  flex: 0 0 auto;
+  padding: 8px 12px;
+  border-top: 1px solid rgba(0, 0, 0, 0.25);
+  background: rgba(0, 0, 0, 0.12);
 }
 
 .refresh {
   width: 100%;
-  padding: 6px;
-  border: none;
+  padding: 7px;
+  border: 1px solid #c9ad86;
   border-radius: 7px;
-  background: rgba(255, 255, 255, 0.1);
-  color: rgba(255, 255, 255, 0.72);
-  font-size: 11px;
+  background: var(--card);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 12px;
   font-weight: 500;
   cursor: pointer;
   transition: background 0.15s ease;
 }
 
 .refresh:hover {
-  background: rgba(255, 255, 255, 0.16);
+  background: #e8d8ba;
 }
 
 .refresh:active {
-  background: rgba(255, 255, 255, 0.08);
+  background: #ddc9a6;
 }
 
 .refresh:disabled {
-  opacity: 0.45;
+  opacity: 0.55;
   cursor: default;
 }
 
 .refresh:disabled:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--card);
 }
 
-/* Slim scrollbar so it does not crowd a 320px-wide window */
-.content::-webkit-scrollbar {
+/* --- Scrollbar -------------------------------------------------------- */
+
+.list-scroll::-webkit-scrollbar {
   width: 6px;
 }
 
-.content::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.15);
+.list-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 236, 214, 0.22);
   border-radius: 3px;
 }

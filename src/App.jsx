@@ -5,6 +5,7 @@ import { sortItems } from './lib/items.js'
 import { messageFor } from './lib/notion-messages.js'
 import { mergeRefresh } from './lib/refresh.mjs'
 import { dedupeItems } from './lib/dedupe.mjs'
+import WindowScene, { weatherFor } from './components/WindowScene.jsx'
 
 // Gmail is a filtered feed, not a task list. Without a cap it can crowd out the
 // things the user actually wrote down.
@@ -23,6 +24,10 @@ export default function App() {
   const [notices, setNotices] = useState([])
   // One bar for everything that is hidden by default: undated rows and finished ones.
   const [showHidden, setShowHidden] = useState(false)
+
+  // Rows that just left the visible list animate away instead of vanishing.
+  const [leaving, setLeaving] = useState([])
+  const previousVisible = useRef(null)
 
   // Once real data has arrived, a failed refresh keeps the last good list
   // rather than replacing it with fake rows.
@@ -92,6 +97,26 @@ export default function App() {
         setUpdatedAt(new Date())
       }
 
+      // Any row that was on screen and is no longer in the visible list gets a
+      // moment to slide away. Triggering on "is it handled?" was too narrow: a row
+      // can also leave because it was deleted, dated, or the filter changed — and
+      // silently blinking out is the confusing part, not the reason.
+      const stillVisible = merged.filter((item) => {
+        const hiddenUndated = !item.start && !item.due && item.source !== 'notion-page'
+        return !hiddenUndated && item.label !== 'handled'
+      })
+
+      const before = previousVisible.current
+      if (before && before.length > 0) {
+        const stillVisibleIds = new Set(stillVisible.map((item) => item.id))
+        const gone = before.filter((item) => !stillVisibleIds.has(item.id))
+        if (gone.length > 0) {
+          setLeaving(gone.map((item) => ({ ...item, leaving: true })))
+          setTimeout(() => setLeaving([]), 320)
+        }
+      }
+      previousVisible.current = stillVisible
+
       if (merged.length > 0) hasRealData.current = true
 
       if (merged.length === 0 && failures.length === 0) {
@@ -151,6 +176,8 @@ export default function App() {
   // The bar divides the two lists: visible rows above it, revealed rows below it.
   // It never moves out from under the visible list.
   const visible = (items ?? []).filter((item) => !isHidden(item))
+  // Leaving rows stay in place (sorted with the rest) while they animate out.
+  const shown = leaving.length > 0 ? sortItems([...visible, ...leaving]) : visible
 
   return (
     <div className="widget">
@@ -168,6 +195,8 @@ export default function App() {
       </header>
 
       <main className="content">
+        <WindowScene weather={weatherFor(items ?? [])} />
+
         <p className="updated">
           {loading ? 'Loading…' : `Updated ${formatTime(updatedAt)}`}
         </p>
@@ -182,31 +211,34 @@ export default function App() {
           </p>
         ))}
 
-        {loading ? (
-          <p className="empty">Loading your tasks…</p>
-        ) : (
-          <TaskList items={visible} />
-        )}
+        {/* Only this column scrolls: the window and the footer stay put. */}
+        <div className="list-scroll">
+          {loading ? (
+            <p className="empty">Loading your tasks…</p>
+          ) : (
+            <TaskList items={shown} />
+          )}
 
-        {!loading && hidden.length > 0 && (
-          <>
-            <button
-              type="button"
-              className="hidden-bar"
-              onClick={() => setShowHidden((value) => !value)}
-            >
-              <span className="hidden-arrow">{showHidden ? '▾' : '▸'}</span>
-              <span className="hidden-label">
-                {showHidden ? 'Hide' : 'Show'} {hidden.length} hidden
-              </span>
-              <span className="hidden-detail">
-                {undated.length} undated · {handled.length} handled
-              </span>
-            </button>
+          {!loading && hidden.length > 0 && (
+            <>
+              <button
+                type="button"
+                className="hidden-bar"
+                onClick={() => setShowHidden((value) => !value)}
+              >
+                <span className="hidden-arrow">{showHidden ? '▾' : '▸'}</span>
+                <span className="hidden-label">
+                  {showHidden ? 'Hide' : 'Show'} {hidden.length} hidden
+                </span>
+                <span className="hidden-detail">
+                  {undated.length} undated · {handled.length} handled
+                </span>
+              </button>
 
-            {showHidden && <TaskList items={hidden} />}
-          </>
-        )}
+              {showHidden && <TaskList items={hidden} />}
+            </>
+          )}
+        </div>
       </main>
 
       <footer className="footer">
