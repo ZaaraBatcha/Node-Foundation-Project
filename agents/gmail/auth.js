@@ -7,7 +7,29 @@ const fs = require('node:fs')
 const path = require('node:path')
 
 const ROOT = path.resolve(__dirname, '..', '..')
-const TOKEN_DIR = path.join(ROOT, '.secrets')
+
+/**
+ * Where configuration and tokens live.
+ *
+ * Development: the repo root. Packaged app: the app's user-data directory, because
+ * the repo (and its .secrets/) does not exist inside the bundle.
+ */
+function dataDir() {
+  if (process.env.WIDGET_DATA_DIR) return process.env.WIDGET_DATA_DIR
+
+  if (process.versions.electron) {
+    try {
+      const { app } = require('electron')
+      if (app?.isPackaged) return app.getPath('userData')
+    } catch {
+      // Not packaged, or electron unavailable.
+    }
+  }
+
+  return ROOT
+}
+
+const TOKEN_DIR = path.join(dataDir(), '.secrets')
 const TOKEN_FILE = path.join(TOKEN_DIR, 'gmail-tokens.json')
 
 const SCOPES = ['https://www.googleapis.com/auth/gmail.readonly']
@@ -25,7 +47,7 @@ function getClientCredentials() {
   const file = process.env.GOOGLE_CREDENTIALS_FILE?.trim()
   if (!file) return null
 
-  const absolute = path.isAbsolute(file) ? file : path.join(ROOT, file)
+  const absolute = path.isAbsolute(file) ? file : path.join(dataDir(), file)
 
   try {
     const raw = JSON.parse(fs.readFileSync(absolute, 'utf8'))
@@ -57,6 +79,7 @@ function saveTokens(tokens) {
 
 module.exports = {
   ROOT,
+  dataDir,
   TOKEN_DIR,
   TOKEN_FILE,
   SCOPES,

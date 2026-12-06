@@ -28,3 +28,33 @@ The widget can start automatically when you sign in.
 
 Only one instance runs at a time: launching again focuses the existing window rather
 than opening a second copy.
+
+## Packaging
+
+```sh
+npm run package
+```
+
+Builds `release/Briefing-0.1.0-arm64.dmg` and a `.zip`, plus `release/mac-arm64/Briefing.app`.
+
+**Where configuration lives.** A packaged app has no repo, so it reads `.env` from its own data
+folder instead:
+
+```
+~/Library/Application Support/Briefing/.env
+~/Library/Application Support/Briefing/.secrets/       (gmail tokens + OAuth client JSON)
+```
+
+Copy them there once after building. In development the repo's `.env` and `.secrets/` are used,
+unchanged. The app prints which file it loaded on startup — check that line first if it seems to
+have no credentials.
+
+**Unsigned build.** There is no Apple Developer ID, so macOS will warn on first launch. Either
+right-click the app → **Open**, or clear the quarantine flag:
+
+```sh
+xattr -dr com.apple.quarantine "/Applications/Briefing.app"
+```
+
+**Known gaps:** the default Electron icon is used, and `npm run package` is only tested on
+arm64 macOS.

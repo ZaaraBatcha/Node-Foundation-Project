@@ -217,6 +217,14 @@ async function getGmailItems() {
 
 // --- Both ------------------------------------------------------------------
 
+/** Every source's items, in one list. One place, so adding a source can't be
+ *  forgotten by the cache or the labeller. */
+const SOURCE_KEYS = ['notion', 'gmail', 'page', 'calendar']
+
+function collectItems(result) {
+  return SOURCE_KEYS.flatMap((key) => result?.[key]?.items ?? [])
+}
+
 function settle(result, source) {
   if (result.status === 'fulfilled') return { ok: true, items: result.value }
 
@@ -261,12 +269,7 @@ async function getAllTasks() {
  * slot), which is better than losing the whole list because the model was down.
  */
 async function labelEverything(result) {
-  const items = [
-    ...(result.notion.items ?? []),
-    ...(result.gmail.items ?? []),
-    ...(result.page.items ?? []),
-    ...(result.calendar.items ?? []),
-  ]
+  const items = collectItems(result)
   if (items.length === 0) return
 
   try {
@@ -292,6 +295,8 @@ module.exports = {
   getAllTasks,
   getPageItems,
   getCalendarItems,
+  collectItems,
+  SOURCE_KEYS,
   labelEverything,
   getNotionItems,
   getGmailItems,
