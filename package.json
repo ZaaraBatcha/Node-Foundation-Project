@@ -19,7 +19,8 @@
     "test:orchestrator": "node --env-file-if-exists=.env scripts/test-orchestrator.mjs",
     "test:orchestrator-rules": "node --env-file-if-exists=.env scripts/test-orchestrator-rules.mjs",
     "test:cache": "node scripts/test-cache.mjs",
-    "test:refresh-merge": "node scripts/test-refresh-merge.mjs"
+    "test:refresh-merge": "node scripts/test-refresh-merge.mjs",
+    "test:notion-page": "node scripts/test-notion-page.mjs"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",
