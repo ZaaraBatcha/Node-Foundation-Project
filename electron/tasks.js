@@ -14,6 +14,7 @@ const { extractGmailItems } = require('../agents/gmail')
 const { classifyGmailError } = require('../agents/gmail/errors')
 const { readChecklistSection } = require('../agents/notion/page-source')
 const { extractPageItems } = require('../agents/notion')
+const { readCalendarEvents } = require('../agents/notion/calendar-source')
 const { labelItems } = require('../agents/orchestrator')
 
 /** A failure the widget can explain, tagged with which kind of failure it is. */
@@ -166,6 +167,24 @@ async function getPageItems() {
   }
 }
 
+// --- Notion calendar --------------------------------------------------------
+//
+// Typed database, so the mapping is deterministic and no model is involved. Optional:
+// with no NOTION_CALENDAR_ID this contributes nothing.
+
+async function getCalendarItems() {
+  const token = process.env.NOTION_TOKEN
+  const databaseId = process.env.NOTION_CALENDAR_ID
+
+  if (!token || !databaseId) return []
+
+  try {
+    return await readCalendarEvents({ token, databaseId })
+  } catch (error) {
+    throw new TaskLoadError(classifyError(error), error?.message ?? String(error), { cause: error })
+  }
+}
+
 // --- Gmail -----------------------------------------------------------------
 
 async function getGmailItems() {
@@ -215,16 +234,18 @@ function settle(result, source) {
  * @returns {Promise<{notion: {ok: boolean, items?: Array<object>, kind?: string, error?: string}, gmail: {ok: boolean, items?: Array<object>, kind?: string, error?: string}}>}
  */
 async function getAllTasks() {
-  const [notionResult, gmailResult, pageResult] = await Promise.allSettled([
+  const [notionResult, gmailResult, pageResult, calendarResult] = await Promise.allSettled([
     getNotionItems(),
     getGmailItems(),
     getPageItems(),
+    getCalendarItems(),
   ])
 
   const result = {
     notion: settle(notionResult, 'Notion'),
     gmail: settle(gmailResult, 'Gmail'),
     page: settle(pageResult, 'Notion page'),
+    calendar: settle(calendarResult, 'Calendar'),
   }
 
   await labelEverything(result)
@@ -244,6 +265,7 @@ async function labelEverything(result) {
     ...(result.notion.items ?? []),
     ...(result.gmail.items ?? []),
     ...(result.page.items ?? []),
+    ...(result.calendar.items ?? []),
   ]
   if (items.length === 0) return
 
@@ -251,7 +273,7 @@ async function labelEverything(result) {
     const { items: labelled, used } = await labelItems(items)
     const byId = new Map(labelled.map((item) => [item.id, item]))
 
-    for (const source of [result.notion, result.gmail, result.page]) {
+    for (const source of [result.notion, result.gmail, result.page, result.calendar]) {
       for (const item of source.items ?? []) {
         const label = byId.get(item.id)
         if (!label) continue
@@ -269,6 +291,7 @@ async function labelEverything(result) {
 module.exports = {
   getAllTasks,
   getPageItems,
+  getCalendarItems,
   labelEverything,
   getNotionItems,
   getGmailItems,

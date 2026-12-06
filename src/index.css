@@ -310,6 +310,11 @@ body {
   color: rgba(255, 255, 255, 0.78);
 }
 
+.source-calendar {
+  background: rgba(120, 170, 255, 0.16);
+  color: #a8c8ff;
+}
+
 .source-gmail {
   background: rgba(255, 69, 58, 0.15);
   color: #ff9d94;

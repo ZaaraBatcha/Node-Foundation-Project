@@ -53,19 +53,24 @@ export default function App() {
       const gmail = result?.gmail ?? { ok: false, kind: 'unknown' }
 
       const page = result?.page ?? { ok: true, items: [] }
+      const calendar = result?.calendar ?? { ok: true, items: [] }
 
       const notionItems = notion.ok ? notion.items ?? [] : []
       const gmailItems = sortItems(gmail.ok ? gmail.items ?? [] : []).slice(0, GMAIL_LIMIT)
       const pageItems = page.ok ? page.items ?? [] : []
+      const calendarItems = calendar.ok ? calendar.items ?? [] : []
 
       // Same task in two places shows once; the database row is preferred because it
       // carries dates, status and module.
-      const merged = sortItems(dedupeItems([...notionItems, ...gmailItems, ...pageItems]))
+      const merged = sortItems(
+        dedupeItems([...notionItems, ...gmailItems, ...pageItems, ...calendarItems]),
+      )
 
       const failures = []
       if (!notion.ok) failures.push({ source: 'notion', kind: notion.kind ?? 'unknown', error: notion.error })
       if (!gmail.ok) failures.push({ source: 'gmail', kind: gmail.kind ?? 'unknown', error: gmail.error })
       if (!page.ok) failures.push({ source: 'notion-page', kind: page.kind ?? 'unknown', error: page.error })
+      if (!calendar.ok) failures.push({ source: 'calendar', kind: calendar.kind ?? 'unknown', error: calendar.error })
 
       for (const failure of failures) {
         console.error(`Could not load ${failure.source}:`, failure.error ?? failure.kind)

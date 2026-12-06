@@ -126,6 +126,7 @@ export function formatWhen(item, now = new Date()) {
 export function sourceLabel(source) {
   if (source === 'notion') return 'Notion'
   if (source === 'notion-page') return 'Dashboard'
+  if (source === 'calendar') return 'Calendar'
   if (source === 'gmail') return 'Gmail'
   return source
 }
