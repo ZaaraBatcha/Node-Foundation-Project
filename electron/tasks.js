@@ -12,6 +12,8 @@ const { classifyError } = require('../agents/notion/errors')
 const { readRecentEmails } = require('../agents/gmail/source')
 const { extractGmailItems } = require('../agents/gmail')
 const { classifyGmailError } = require('../agents/gmail/errors')
+const { readChecklistSection } = require('../agents/notion/page-source')
+const { extractPageItems } = require('../agents/notion')
 const { labelItems } = require('../agents/orchestrator')
 
 /** A failure the widget can explain, tagged with which kind of failure it is. */
@@ -137,6 +139,33 @@ async function getNotionItems() {
   return checked.items
 }
 
+// --- Notion page (quick capture) -------------------------------------------
+//
+// Optional: with no NOTION_PAGE_ID configured the source simply contributes nothing,
+// rather than reporting an error on every refresh.
+
+async function getPageItems() {
+  const token = process.env.NOTION_TOKEN
+  const pageId = process.env.NOTION_PAGE_ID
+
+  if (!token || !pageId) return []
+
+  let blocks
+  try {
+    blocks = await readChecklistSection({ token, pageId })
+  } catch (error) {
+    throw new TaskLoadError(classifyError(error), error?.message ?? String(error), { cause: error })
+  }
+
+  if (blocks.length === 0) return []
+
+  try {
+    return await extractPageItems(blocks)
+  } catch (error) {
+    throw new TaskLoadError('unknown', error?.message ?? String(error), { cause: error })
+  }
+}
+
 // --- Gmail -----------------------------------------------------------------
 
 async function getGmailItems() {
@@ -186,11 +215,16 @@ function settle(result, source) {
  * @returns {Promise<{notion: {ok: boolean, items?: Array<object>, kind?: string, error?: string}, gmail: {ok: boolean, items?: Array<object>, kind?: string, error?: string}}>}
  */
 async function getAllTasks() {
-  const [notionResult, gmailResult] = await Promise.allSettled([getNotionItems(), getGmailItems()])
+  const [notionResult, gmailResult, pageResult] = await Promise.allSettled([
+    getNotionItems(),
+    getGmailItems(),
+    getPageItems(),
+  ])
 
   const result = {
     notion: settle(notionResult, 'Notion'),
     gmail: settle(gmailResult, 'Gmail'),
+    page: settle(pageResult, 'Notion page'),
   }
 
   await labelEverything(result)
@@ -206,14 +240,18 @@ async function getAllTasks() {
  * slot), which is better than losing the whole list because the model was down.
  */
 async function labelEverything(result) {
-  const items = [...(result.notion.items ?? []), ...(result.gmail.items ?? [])]
+  const items = [
+    ...(result.notion.items ?? []),
+    ...(result.gmail.items ?? []),
+    ...(result.page.items ?? []),
+  ]
   if (items.length === 0) return
 
   try {
     const { items: labelled, used } = await labelItems(items)
     const byId = new Map(labelled.map((item) => [item.id, item]))
 
-    for (const source of [result.notion, result.gmail]) {
+    for (const source of [result.notion, result.gmail, result.page]) {
       for (const item of source.items ?? []) {
         const label = byId.get(item.id)
         if (!label) continue
@@ -230,6 +268,7 @@ async function labelEverything(result) {
 
 module.exports = {
   getAllTasks,
+  getPageItems,
   labelEverything,
   getNotionItems,
   getGmailItems,

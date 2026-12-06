@@ -19,6 +19,14 @@ const MESSAGES = {
     rate_limited: { text: 'Gmail is busy right now — try again shortly.', withLastList: true },
     unknown: { text: 'Something went wrong reading Gmail.' },
   },
+  // The capture page is read separately from the database, so it fails separately
+  // and needs its own wording — "database isn't shared" would be misleading.
+  'notion-page': {
+    offline: { text: "Couldn't reach Notion.", withLastList: true },
+    auth: { text: 'Notion token rejected.', withLastList: true },
+    not_shared: { text: "Your capture page isn't shared with the app.", withLastList: true },
+    unknown: { text: 'Something went wrong reading your capture page.' },
+  },
   // Neither source is to blame, so this wording is shared by both.
   ai_busy: { text: 'Couldn\'t reach the AI service — try again shortly.' },
   empty: { text: 'No tasks found.' },
