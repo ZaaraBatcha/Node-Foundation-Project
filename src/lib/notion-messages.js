@@ -27,6 +27,12 @@ const MESSAGES = {
     not_shared: { text: "Your capture page isn't shared with the app.", withLastList: true },
     unknown: { text: 'Something went wrong reading your capture page.' },
   },
+  calendar: {
+    offline: { text: "Couldn't reach your Notion calendar.", withLastList: true },
+    auth: { text: 'Notion token rejected.', withLastList: true },
+    not_shared: { text: "Your calendar database isn't shared with the app.", withLastList: true },
+    unknown: { text: 'Something went wrong reading your calendar.' },
+  },
   // Neither source is to blame, so this wording is shared by both.
   ai_busy: { text: 'Couldn\'t reach the AI service — try again shortly.' },
   empty: { text: 'No tasks found.' },
@@ -35,7 +41,7 @@ const MESSAGES = {
 /**
  * @param {'offline'|'auth'|'not_shared'|'unknown'|'empty'} kind
  * @param {boolean} hasList  whether other rows are still on screen
- * @param {'notion'|'gmail'} source  whose failure it is
+ * @param {'notion'|'gmail'|'notion-page'|'calendar'} source  whose failure it is
  */
 export function messageFor(kind, hasList = false, source = 'notion') {
   if (kind === 'empty') return MESSAGES.empty.text

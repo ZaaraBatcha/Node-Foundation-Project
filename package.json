@@ -22,6 +22,7 @@
     "test:refresh-merge": "node scripts/test-refresh-merge.mjs",
     "test:notion-page": "node scripts/test-notion-page.mjs",
     "test:dedupe": "node scripts/test-dedupe.mjs",
+    "test:calendar": "node scripts/test-calendar.mjs",
     "test:notion-page-agent": "node --env-file-if-exists=.env scripts/test-notion-page-agent.mjs"
   },
   "dependencies": {
