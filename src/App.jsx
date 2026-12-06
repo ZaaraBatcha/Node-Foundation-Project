@@ -3,6 +3,7 @@ import sample from '../data/sample.json'
 import TaskList from './components/TaskList.jsx'
 import { sortItems } from './lib/items.js'
 import { messageFor } from './lib/notion-messages.js'
+import { mergeRefresh } from './lib/refresh.mjs'
 
 // Gmail is a filtered feed, not a task list. Without a cap it can crowd out the
 // things the user actually wrote down.
@@ -66,12 +67,19 @@ export default function App() {
         console.error(`Could not load ${failure.source}:`, failure.error ?? failure.kind)
       }
 
-      // Nothing has ever loaded and something failed: fall back so the window
+      const everySourceFailed = failures.length === 2
+
+      // Nothing has ever loaded and everything failed: fall back so the window
       // isn't empty, and let the notice explain why.
-      if (!hasRealData.current && failures.length === 2) {
+      if (!hasRealData.current && everySourceFailed) {
         useFallback()
       } else {
-        setItems(merged)
+        // A failed source keeps its previous rows; a successful one is replaced.
+        // Building the list only from successes is what blanked the widget.
+        const failedSources = failures.map((failure) => failure.source)
+        setItems((previous) =>
+          sortItems(mergeRefresh({ previous: previous ?? [], incoming: merged, failedSources })),
+        )
         setUpdatedAt(new Date())
       }
 
