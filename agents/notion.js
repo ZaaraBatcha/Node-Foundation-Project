@@ -5,6 +5,8 @@
 //
 const { GoogleGenAI, Type } = require('@google/genai')
 const { NOTION_AGENT_PROMPT } = require('./notion/prompt')
+const { NOTION_PAGE_PROMPT } = require('./notion/page-prompt')
+const { localISODate } = require('./orchestrator/dates')
 const { withRetry } = require('./retry')
 
 // Gemini 3.5 Flash Lite is what Google currently points new keys at for this kind
@@ -128,4 +130,148 @@ function parseAgentResponse(text) {
   return { items }
 }
 
-module.exports = { extractNotionItems, parseAgentResponse, RESPONSE_SCHEMA, DEFAULT_MODEL, NotionAgentError }
+// --- Page checkboxes -------------------------------------------------------
+//
+// A checkbox has no fields: the date is inside the sentence. The model returns only
+// {id, title, due}; status comes from the checkbox and the rest is set here.
+
+const PAGE_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    items: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          id: { type: Type.STRING, description: "The block's id, copied exactly." },
+          title: { type: Type.STRING, description: 'The text with any date expression removed.' },
+          due: { type: Type.STRING, description: 'YYYY-MM-DD, or "" when no date is written.' },
+        },
+        required: ['id', 'title', 'due'],
+        propertyOrdering: ['id', 'title', 'due'],
+      },
+    },
+  },
+  required: ['items'],
+  propertyOrdering: ['items'],
+}
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
+
+/**
+ * @param {Array<{id: string, text: string, checked: boolean}>} blocks from page-source.js
+ * @param {{ apiKey?: string, model?: string, today?: string }} [options]
+ * @returns {Promise<Array<object>>} items in the agreed shape, in page order
+ */
+async function extractPageItems(blocks, options = {}) {
+  if (!Array.isArray(blocks)) throw new NotionAgentError('extractPageItems: blocks must be an array')
+  if (blocks.length === 0) return []
+
+  const apiKey = options.apiKey ?? process.env.GEMINI_API_KEY
+  if (!apiKey) throw new NotionAgentError('Missing GEMINI_API_KEY — add it to .env (see .env.example)')
+
+  const model = options.model ?? process.env.GEMINI_MODEL ?? DEFAULT_MODEL
+  const ai = new GoogleGenAI({ apiKey })
+
+  let response
+  try {
+    response = await withRetry(
+      () =>
+        ai.models.generateContent({
+          model,
+          contents: JSON.stringify(
+            {
+              today: options.today ?? localISODate(),
+              items: blocks.map((block) => ({ id: block.id, text: block.text, checked: block.checked })),
+            },
+            null,
+            2,
+          ),
+          config: {
+            systemInstruction: NOTION_PAGE_PROMPT,
+            responseMimeType: 'application/json',
+            responseSchema: PAGE_SCHEMA,
+            temperature: 0,
+          },
+        }),
+      {
+        onRetry: (attempt, error) =>
+          console.warn(`[notion-page] Gemini unavailable (attempt ${attempt}), retrying: ${String(error.message).slice(0, 70)}`),
+      },
+    )
+  } catch (error) {
+    throw new NotionAgentError(`Gemini request failed: ${error?.message ?? error}`, { cause: error })
+  }
+
+  return buildPageItems(blocks, parsePageResponse(response.text))
+}
+
+/** Parses the model's rows; checking happens in buildPageItems. */
+function parsePageResponse(text) {
+  const raw = String(text ?? '').trim()
+  if (!raw) throw new NotionAgentError('Gemini returned an empty response')
+
+  let parsed
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    throw new NotionAgentError(`Gemini did not return valid JSON. First 200 chars: ${raw.slice(0, 200)}`)
+  }
+
+  if (!parsed || !Array.isArray(parsed.items)) {
+    throw new NotionAgentError('Gemini response is missing an "items" array')
+  }
+
+  return parsed.items
+}
+
+function buildPageItems(blocks, rows) {
+  const byId = new Map()
+
+  for (const row of rows) {
+    if (typeof row?.id !== 'string' || !row.id) throw new NotionAgentError('A row has no id')
+    if (byId.has(row.id)) continue // duplicate is noise, first wins
+    if (typeof row.title !== 'string' || !row.title.trim()) {
+      throw new NotionAgentError(`Row ${row.id} has no title`)
+    }
+    if (row.due !== '' && !ISO_DATE.test(row.due)) {
+      throw new NotionAgentError(`Row ${row.id} has a bad due date: ${JSON.stringify(row.due)}`)
+    }
+    byId.set(row.id, row)
+  }
+
+  const unknown = [...byId.keys()].filter((id) => !blocks.some((block) => block.id === id))
+  if (unknown.length > 0) {
+    throw new NotionAgentError(`Invented block id: ${unknown.slice(0, 3).join(', ')}`)
+  }
+
+  if (byId.size !== blocks.length) {
+    throw new NotionAgentError(`Returned ${byId.size} items for ${blocks.length} blocks`)
+  }
+
+  // Status, module and source are decided here, not by the model.
+  return blocks.map((block) => {
+    const row = byId.get(block.id)
+    return {
+      id: block.id,
+      title: row.title.trim(),
+      due: row.due,
+      start: '',
+      end: '',
+      status: block.checked ? 'done' : 'not started',
+      module: '',
+      source: 'notion',
+    }
+  })
+}
+
+module.exports = {
+  extractNotionItems,
+  extractPageItems,
+  buildPageItems,
+  parseAgentResponse,
+  RESPONSE_SCHEMA,
+  PAGE_SCHEMA,
+  DEFAULT_MODEL,
+  NotionAgentError,
+}

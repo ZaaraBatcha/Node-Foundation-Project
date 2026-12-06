@@ -20,7 +20,8 @@
     "test:orchestrator-rules": "node --env-file-if-exists=.env scripts/test-orchestrator-rules.mjs",
     "test:cache": "node scripts/test-cache.mjs",
     "test:refresh-merge": "node scripts/test-refresh-merge.mjs",
-    "test:notion-page": "node scripts/test-notion-page.mjs"
+    "test:notion-page": "node scripts/test-notion-page.mjs",
+    "test:notion-page-agent": "node --env-file-if-exists=.env scripts/test-notion-page-agent.mjs"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",
