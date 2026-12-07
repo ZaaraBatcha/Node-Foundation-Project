@@ -26,13 +26,33 @@ const RAIN_DROPS = Array.from({ length: 46 }, (_, index) => {
   return { key: index, x, y, length, duration: `${duration}ms`, delay: `${delay}ms` }
 })
 
-// Deterministic stars, so the night sky is the same every time it appears.
-const STARS = Array.from({ length: 22 }, (_, index) => ({
-  key: index,
-  cx: (index * 89) % 340,
-  cy: 8 + ((index * 37) % 70),
-  r: index % 5 === 0 ? 1.4 : 0.9,
-}))
+// Deterministic scatter, so the night sky is the same every time it appears. A seeded
+// generator beats a modulus: `(index * 89) % 340` laid the stars out along diagonals.
+const STARS = (() => {
+  let seed = 0x9e3779b9
+  const random = () => {
+    seed = (seed + 0x6d2b79f5) | 0
+    let t = seed
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+
+  const stars = []
+  while (stars.length < 22) {
+    const cx = 4 + random() * 328
+    const cy = 6 + random() * 78
+    // Leave the moon's disc clear — a star on the moon looks like a defect.
+    if (Math.hypot(cx - 262, cy - 40) < 22) continue
+    stars.push({
+      key: stars.length,
+      cx: Number(cx.toFixed(1)),
+      cy: Number(cy.toFixed(1)),
+      r: stars.length % 5 === 0 ? 1.4 : 0.9,
+    })
+  }
+  return stars
+})()
 
 const FAR_CLOUDS = [
   'M-8 48c0-9 7-15 15-15 4-8 12-11 20-9 8 2 11 8 11 15 9 0 14 4 14 9H-8z',
@@ -147,7 +167,8 @@ const PALETTES = {
     cloudOpacity: 0.8,
     cloudCount: 1,
     horizon: '#1b2440',
-    stars: true,
+    stars: 22,
+    starOpacity: 0.95,
   },
   'night-cloudy': {
     stops: [
@@ -160,8 +181,8 @@ const PALETTES = {
     cloudOpacity: 0.9,
     cloudCount: 3,
     horizon: '#141a2c',
-    stars: true,
-    dimStars: true,
+    stars: 5,
+    starOpacity: 0.45,
   },
   // Storms keep the same structure (three clouds per band, rain, no sun) but borrow a
   // little of each hour's colour — a grey box at 7am felt like a different app. The warm
@@ -282,8 +303,8 @@ function Sky({ time, weather }) {
       ) : null}
 
       {palette.stars ? (
-        <g fill="#f3f1e4" opacity={palette.dimStars ? 0.55 : 0.95}>
-          {STARS.map((star) => (
+        <g fill="#f3f1e4" opacity={palette.starOpacity ?? 0.95}>
+          {STARS.slice(0, palette.stars).map((star) => (
             <circle key={star.key} cx={star.cx} cy={star.cy} r={star.r} />
           ))}
         </g>
@@ -435,8 +456,6 @@ function Plant() {
  *   of following the clock — handy for checking a state that the current hour hides.
  */
 export default function WindowScene({ weather = 'clear', time: fixedTime = null }) {
-  const showBird = weather !== 'clear'
-
   const sceneRef = useRef(null)
   const [time, setTime] = useState(() => fixedTime ?? timeOfDay())
   const [picked, setPicked] = useState(false)
@@ -542,15 +561,13 @@ export default function WindowScene({ weather = 'clear', time: fixedTime = null 
         <div className="scene-sill-drip" />
       </div>
       <Plant />
-      {showBird ? (
-        <Bird
-          left={left}
-          picked={picked}
-          jumping={jumping}
-          walking={walking}
-          onPick={() => setPicked((value) => !value)}
-        />
-      ) : null}
+      <Bird
+        left={left}
+        picked={picked}
+        jumping={jumping}
+        walking={walking}
+        onPick={() => setPicked((value) => !value)}
+      />
     </div>
   )
 }
