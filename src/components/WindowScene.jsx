@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { timeOfDay } from '../lib/time-of-day.mjs'
 
 /**
- * The window scene: a small window whose sky reflects how bad the week is.
+ * The window scene: a small window whose sky reflects the weather (how bad the week
+ * is) and the time of day.
  *
- *   clear   — nothing urgent
- *   cloudy  — one or two urgent
- *   storm   — three or more urgent
+ *   time:    dawn · day · evening · night   (see src/lib/time-of-day.mjs)
+ *   weather: clear (0 urgent) · cloudy (1–2) · storm (3+)
  *
- * Drawn as SVG rather than layered CSS gradients so the clouds are real shapes and
- * can move at different speeds (parallax). All animation is CSS and stops under
+ * A storm keeps its structure at every hour (three clouds per band, rain, no sun) but
+ * borrows the hour's colour, so a 7am storm doesn't read as a different app. Everything
+ * is drawn as SVG — no image assets — and all motion is CSS, disabled under
  * prefers-reduced-motion.
  *
  * The bird can be picked up: click him, then arrow keys walk him along the sill and
- * space/up makes him jump. Click again (or Escape) to put him back down.
+ * space/up makes him jump. Click again (or Escape) to put him down.
  */
 
 const RAIN_DROPS = Array.from({ length: 46 }, (_, index) => {
@@ -24,138 +26,344 @@ const RAIN_DROPS = Array.from({ length: 46 }, (_, index) => {
   return { key: index, x, y, length, duration: `${duration}ms`, delay: `${delay}ms` }
 })
 
-const CLOUD_PATH_A = 'M14 56c0-8 7-13 14-13 3-7 11-10 18-8 7 2 10 8 10 13 8 0 13 4 13 10H14z'
-const CLOUD_PATH_B = 'M54 92c0-10 8-16 17-16 4-8 13-12 22-9 7 2 11 9 11 16 8 0 15 4 15 11H54z'
+// Deterministic stars, so the night sky is the same every time it appears.
+const STARS = Array.from({ length: 22 }, (_, index) => ({
+  key: index,
+  cx: (index * 89) % 340,
+  cy: 8 + ((index * 37) % 70),
+  r: index % 5 === 0 ? 1.4 : 0.9,
+}))
+
+const FAR_CLOUDS = [
+  'M-8 48c0-9 7-15 15-15 4-8 12-11 20-9 8 2 11 8 11 15 9 0 14 4 14 9H-8z',
+  'M110 34c0-7 6-12 12-12 3-6 10-9 16-7 6 2 9 7 9 12 6 0 11 3 11 7h-48z',
+  'M214 40c0-8 7-13 14-13 4-7 11-9 18-7 6 2 9 7 9 13 7 0 12 3 12 7h-53z',
+]
+
+const NEAR_CLOUDS = [
+  'M22 82c0-11 9-18 19-18 5-9 15-13 25-10 8 2 12 10 12 18 9 0 16 4 16 10H22z',
+  'M164 90c0-9 8-15 16-15 4-8 12-11 20-9 7 2 10 9 10 15 8 0 13 4 13 9h-59z',
+  'M92 66c0-7 6-12 13-12 3-6 10-8 16-6 5 2 8 6 8 12 6 0 10 3 10 6H92z',
+]
+
+const STORM_FAR = [
+  'M-14 44c0-11 9-19 19-19 5-10 16-14 27-11 9 3 14 11 14 19 11 0 18 5 18 11H-14z',
+  'M142 28c0-9 8-15 17-15 4-8 13-11 22-9 8 2 12 9 12 16 9 0 15 4 15 9h-66z',
+  'M244 42c0-9 7-15 15-15 4-8 12-11 20-8 7 2 11 8 11 14 8 0 13 4 13 9h-59z',
+]
+
+const STORM_NEAR = [
+  'M6 80c0-12 10-20 21-20 5-10 17-14 27-11 9 3 14 11 14 19 10 0 18 5 18 12H6z',
+  'M182 92c0-10 8-17 17-17 5-8 14-11 22-9 7 2 11 9 11 16 8 0 14 4 14 10h-64z',
+]
+
+/**
+ * One palette per time-and-weather combination. A "sun" is drawn for every state,
+ * including the moon — the shape is the same circle, the colour and size differ.
+ */
+const PALETTES = {
+  'dawn-clear': {
+    stops: [
+      [0, '#7e97cf'],
+      [42, '#d9a7b6'],
+      [72, '#f3bd97'],
+      [100, '#ffd9ab'],
+    ],
+    orb: { cx: 150, cy: 96, r: 13, color: '#fff4dc', glow: '#ffe7c8', glowR: 46 },
+    cloudTint: '#ffe8d8',
+    cloudOpacity: 0.85,
+    cloudCount: 1,
+    horizon: '#c98b7a',
+  },
+  'dawn-cloudy': {
+    stops: [
+      [0, '#8a93ab'],
+      [45, '#b09a9f'],
+      [100, '#c8a89b'],
+    ],
+    orb: { cx: 150, cy: 96, r: 12, color: '#f7e3d4', glow: '#e6c6b8', glowR: 40 },
+    cloudTint: '#e2d8d6',
+    cloudOpacity: 0.92,
+    cloudCount: 3,
+    horizon: '#8f7a78',
+  },
+  'day-clear': {
+    stops: [
+      [0, '#b4dff5'],
+      [55, '#9ccbe4'],
+      [100, '#7ab4d6'],
+    ],
+    orb: { cx: 268, cy: 30, r: 12, color: '#fffdf0', glow: '#fff2cc', glowR: 44 },
+    cloudTint: '#ffffff',
+    cloudOpacity: 0.96,
+    cloudCount: 1,
+    horizon: '#5f9cc0',
+  },
+  'day-cloudy': {
+    stops: [
+      [0, '#c2d3df'],
+      [55, '#9fb3c4'],
+      [100, '#7d92a6'],
+    ],
+    orb: { cx: 258, cy: 28, r: 11, color: '#eef2f5', glow: '#e8eef2', glowR: 30 },
+    cloudTint: '#e4ecf2',
+    cloudOpacity: 0.92,
+    cloudCount: 3,
+    horizon: '#5f7488',
+  },
+  'evening-clear': {
+    stops: [
+      [0, '#5c6ea6'],
+      [36, '#a87fa6'],
+      [70, '#ef8f66'],
+      [100, '#ffab63'],
+    ],
+    orb: { cx: 252, cy: 94, r: 15, color: '#ffeccd', glow: '#ff9f6b', glowR: 50 },
+    cloudTint: '#fbd6c2',
+    cloudOpacity: 0.85,
+    cloudCount: 1,
+    horizon: '#8d5c62',
+  },
+  'evening-cloudy': {
+    stops: [
+      [0, '#6a7396'],
+      [40, '#9a7f92'],
+      [100, '#c08d84'],
+    ],
+    orb: { cx: 252, cy: 94, r: 13, color: '#f7dfcf', glow: '#d99a84', glowR: 40 },
+    cloudTint: '#e0cdc9',
+    cloudOpacity: 0.9,
+    cloudCount: 3,
+    horizon: '#7d5a60',
+  },
+  'night-clear': {
+    stops: [
+      [0, '#141b33'],
+      [55, '#1e2948'],
+      [100, '#2b3757'],
+    ],
+    orb: { cx: 262, cy: 40, r: 13, color: '#f7f3e2', glow: '#e9ead8', glowR: 34 },
+    cloudTint: '#2f3b5c',
+    cloudOpacity: 0.8,
+    cloudCount: 1,
+    horizon: '#1b2440',
+    stars: true,
+  },
+  'night-cloudy': {
+    stops: [
+      [0, '#1a2138'],
+      [55, '#252f4c'],
+      [100, '#333f5c'],
+    ],
+    orb: { cx: 262, cy: 38, r: 12, color: '#eff1e6', glow: '#dfe4ee', glowR: 26 },
+    cloudTint: '#39445f',
+    cloudOpacity: 0.9,
+    cloudCount: 3,
+    horizon: '#141a2c',
+    stars: true,
+    dimStars: true,
+  },
+  // Storms keep the same structure (three clouds per band, rain, no sun) but borrow a
+  // little of each hour's colour — a grey box at 7am felt like a different app. The warm
+  // light is limited to the horizon so a dawn storm reads as dawn, not as a sandstorm.
+  'dawn-storm': {
+    stops: [
+      [0, '#6b6b7e'],
+      [45, '#595969'],
+      [75, '#725a60'],
+      [100, '#b06a45'],
+    ],
+    orb: null,
+    cloudTint: '#4a4a59',
+    nearTint: '#4b4149',
+    cloudOpacity: 0.95,
+    cloudCount: 3,
+    clouds: 'storm',
+    underlight: { cx: 168, cy: 132, r: 104, color: '#ffb36b', opacity: 0.4 },
+    rain: true,
+  },
+  'day-storm': {
+    stops: [
+      [0, '#7b8794'],
+      [55, '#5f6b78'],
+      [100, '#4f5862'],
+    ],
+    orb: null,
+    cloudTint: '#4b5561',
+    cloudOpacity: 0.95,
+    cloudCount: 3,
+    clouds: 'storm',
+    horizon: '#2f3740',
+    rain: true,
+  },
+  'evening-storm': {
+    stops: [
+      [0, '#5d5f75'],
+      [55, '#474858'],
+      [100, '#393a46'],
+    ],
+    orb: null,
+    cloudTint: '#3f3f4f',
+    nearTint: '#333342',
+    cloudOpacity: 0.95,
+    cloudCount: 3,
+    clouds: 'storm',
+    horizon: '#2d2e39',
+    rain: true,
+  },
+  'night-storm': {
+    stops: [
+      [0, '#3d4759'],
+      [55, '#282f3d'],
+      [100, '#1a1f29'],
+    ],
+    orb: null,
+    cloudTint: '#262d3a',
+    nearTint: '#1b212c',
+    cloudOpacity: 0.95,
+    cloudCount: 3,
+    clouds: 'storm',
+    horizon: '#141821',
+    rain: true,
+  },
+}
+
+function Sky({ time, weather }) {
+  const key = `${time}-${weather}`
+  const palette = PALETTES[key] ?? PALETTES['day-clear']
+  const suffix = key.replace(/[^a-z-]/g, '')
+  const gradientId = `sky-${suffix}`
+  const glowId = `glow-${suffix}`
+  const underId = `under-${suffix}`
+
+  const far = palette.clouds === 'storm' ? STORM_FAR : FAR_CLOUDS
+  const near = palette.clouds === 'storm' ? STORM_NEAR : NEAR_CLOUDS
+
+  // Clear days show one cloud in each band; cloudy shows the full set.
+  const farClouds = palette.cloudCount === 1 ? far.slice(0, 1) : far
+  const nearClouds = palette.cloudCount === 1 ? near.slice(0, 1) : near
+
+  return (
+    <svg viewBox="0 0 336 124" preserveAspectRatio="none" role="presentation">
+      <defs>
+        <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+          {palette.stops.map(([offset, color]) => (
+            <stop key={offset} offset={`${offset}%`} stopColor={color} />
+          ))}
+        </linearGradient>
+        {palette.orb ? (
+          <radialGradient id={glowId} cx="0.5" cy="0.5" r="0.5">
+            <stop offset="0%" stopColor={palette.orb.glow} stopOpacity="0.9" />
+            <stop offset="100%" stopColor={palette.orb.glow} stopOpacity="0" />
+          </radialGradient>
+        ) : null}
+        {palette.underlight ? (
+          <radialGradient id={underId} cx="0.5" cy="0.5" r="0.5">
+            <stop
+              offset="0%"
+              stopColor={palette.underlight.color}
+              stopOpacity={palette.underlight.opacity}
+            />
+            <stop offset="100%" stopColor={palette.underlight.color} stopOpacity="0" />
+          </radialGradient>
+        ) : null}
+      </defs>
+
+      <rect width="336" height="124" fill={`url(#${gradientId})`} />
+
+      {/* Warm light under the cloud base: dawn sun still below the horizon. */}
+      {palette.underlight ? (
+        <circle
+          cx={palette.underlight.cx}
+          cy={palette.underlight.cy}
+          r={palette.underlight.r}
+          fill={`url(#${underId})`}
+        />
+      ) : null}
+
+      {palette.stars ? (
+        <g fill="#f3f1e4" opacity={palette.dimStars ? 0.55 : 0.95}>
+          {STARS.map((star) => (
+            <circle key={star.key} cx={star.cx} cy={star.cy} r={star.r} />
+          ))}
+        </g>
+      ) : null}
+
+      {palette.orb ? (
+        <>
+          <circle cx={palette.orb.cx} cy={palette.orb.cy} r={palette.orb.glowR} fill={`url(#${glowId})`} />
+          <circle cx={palette.orb.cx} cy={palette.orb.cy} r={palette.orb.r} fill={palette.orb.color} />
+          {/* A couple of soft craters make the night orb read as a moon. */}
+          {time === 'night' ? (
+            <>
+              <circle
+                cx={palette.orb.cx - 4}
+                cy={palette.orb.cy - 4}
+                r={palette.orb.r * 0.26}
+                fill="#e6e0cb"
+                opacity="0.7"
+              />
+              <circle
+                cx={palette.orb.cx + 4}
+                cy={palette.orb.cy + 5}
+                r={palette.orb.r * 0.16}
+                fill="#e6e0cb"
+                opacity="0.55"
+              />
+            </>
+          ) : null}
+        </>
+      ) : null}
+
+      <g className="sky-layer far" fill={palette.cloudTint} opacity={palette.cloudOpacity}>
+        {farClouds.map((d) => (
+          <path key={d} d={d} />
+        ))}
+      </g>
+      <g className="sky-layer near" fill={palette.nearTint ?? palette.cloudTint} opacity={palette.cloudOpacity * 0.85}>
+        {nearClouds.map((d) => (
+          <path key={d} d={d} />
+        ))}
+      </g>
+
+      {palette.horizon ? (
+        <rect y="104" width="336" height="20" fill={palette.horizon} opacity="0.45" />
+      ) : null}
+
+      {palette.rain ? (
+        <g className="sky-rain">
+          {RAIN_DROPS.map((drop) => (
+            <line
+              key={drop.key}
+              className="rain-drop"
+              x1={drop.x}
+              y1={drop.y}
+              x2={drop.x - 5}
+              y2={drop.y + drop.length}
+              stroke="#dfe7ee"
+              strokeWidth="1.3"
+              strokeLinecap="round"
+              style={{ '--drop-duration': drop.duration, '--drop-delay': drop.delay }}
+            />
+          ))}
+        </g>
+      ) : null}
+    </svg>
+  )
+}
 
 const BIRD_WIDTH = 50
 const WALK_SPEED = 130 // pixels per second
 const EDGE = 6
 
 // The bird stops just short of the plant rather than walking through it. The SVG
-// boxes have a little empty padding on each side, so the boundary is pulled in a
-// few pixels past the nominal edge to make the gap look right.
+// boxes have a little empty padding on each side, so the boundary is pulled in a few
+// pixels past the nominal edge to make the gap look right.
 const PLANT_WIDTH = 42
 const PLANT_RIGHT = 14
 const PLANT_PADDING = 7
 const PLANT_GAP = 0
-// The bird's own drawing is inset a few pixels from its box, so the box width
-// overstates where his body ends.
 const BIRD_BODY_WIDTH = BIRD_WIDTH - 4
-
-function ClearSky() {
-  return (
-    <svg viewBox="0 0 336 124" preserveAspectRatio="none" role="presentation">
-      <defs>
-        <linearGradient id="skyClear" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#b4dff5" />
-          <stop offset="55%" stopColor="#9ccbe4" />
-          <stop offset="100%" stopColor="#7ab4d6" />
-        </linearGradient>
-        <radialGradient id="sunClear" cx="0.5" cy="0.5" r="0.5">
-          <stop offset="0%" stopColor="#fffdf2" stopOpacity="0.95" />
-          <stop offset="55%" stopColor="#fff2cc" stopOpacity="0.32" />
-          <stop offset="100%" stopColor="#fff2cc" stopOpacity="0" />
-        </radialGradient>
-      </defs>
-
-      <rect width="336" height="124" fill="url(#skyClear)" />
-      <circle cx="268" cy="30" r="44" fill="url(#sunClear)" />
-      <circle cx="268" cy="30" r="12" fill="#fffdf0" />
-
-      <g className="sky-layer far" fill="#ffffff" opacity="0.95">
-        <path d={CLOUD_PATH_A} />
-        <path d="M180 40c0-6 5-10 11-10 3-5 9-7 14-5 5 1 8 6 8 10 6 0 10 3 10 8h-43z" opacity="0.8" />
-      </g>
-      <g className="sky-layer near" fill="#ffffff" opacity="0.98">
-        <path d={CLOUD_PATH_B} />
-        <path d="M228 84c0-7 6-12 13-12 3-6 10-9 16-7 5 2 8 7 8 12 6 0 10 3 10 8h-47z" opacity="0.85" />
-      </g>
-
-      <rect y="104" width="336" height="20" fill="#5f9cc0" opacity="0.4" />
-    </svg>
-  )
-}
-
-function CloudySky() {
-  return (
-    <svg viewBox="0 0 336 124" preserveAspectRatio="none" role="presentation">
-      <defs>
-        <linearGradient id="skyCloudy" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#c2d3df" />
-          <stop offset="55%" stopColor="#9fb3c4" />
-          <stop offset="100%" stopColor="#7d92a6" />
-        </linearGradient>
-      </defs>
-
-      <rect width="336" height="124" fill="url(#skyCloudy)" />
-      <circle cx="258" cy="28" r="30" fill="#e8eef2" opacity="0.3" />
-
-      <g className="sky-layer far" fill="#dbe5ec" opacity="0.9">
-        <path d="M-8 48c0-9 7-15 15-15 4-8 12-11 20-9 8 2 11 8 11 15 9 0 14 4 14 9H-8z" />
-        <path d="M110 34c0-7 6-12 12-12 3-6 10-9 16-7 6 2 9 7 9 12 6 0 11 3 11 7h-48z" opacity="0.85" />
-        <path d="M214 40c0-8 7-13 14-13 4-7 11-9 18-7 6 2 9 7 9 13 7 0 12 3 12 7h-53z" opacity="0.75" />
-      </g>
-      <g className="sky-layer near" fill="#eef4f8" opacity="0.95">
-        <path d="M22 82c0-11 9-18 19-18 5-9 15-13 25-10 8 2 12 10 12 18 9 0 16 4 16 10H22z" />
-        <path d="M164 90c0-9 8-15 16-15 4-8 12-11 20-9 7 2 10 9 10 15 8 0 13 4 13 9h-59z" />
-      </g>
-      <g className="sky-layer mid" fill="#c9d6e0" opacity="0.7">
-        <path d="M92 66c0-7 6-12 13-12 3-6 10-8 16-6 5 2 8 6 8 12 6 0 10 3 10 6H92z" />
-      </g>
-
-      <rect y="102" width="336" height="22" fill="#5f7488" opacity="0.45" />
-    </svg>
-  )
-}
-
-function StormSky() {
-  return (
-    <svg viewBox="0 0 336 124" preserveAspectRatio="none" role="presentation">
-      <defs>
-        <linearGradient id="skyStorm" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#7b8794" />
-          <stop offset="55%" stopColor="#5f6b78" />
-          <stop offset="100%" stopColor="#4f5862" />
-        </linearGradient>
-        <linearGradient id="rainStorm" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#dfe7ee" stopOpacity="0" />
-          <stop offset="45%" stopColor="#dfe7ee" stopOpacity="0.45" />
-          <stop offset="100%" stopColor="#dfe7ee" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-
-      <rect width="336" height="124" fill="url(#skyStorm)" />
-      <rect y="86" width="336" height="38" fill="#8d99a6" opacity="0.25" />
-
-      <g className="sky-layer far" fill="#4b5561" opacity="0.95">
-        <path d="M-14 44c0-11 9-19 19-19 5-10 16-14 27-11 9 3 14 11 14 19 11 0 18 5 18 11H-14z" />
-        <path d="M142 28c0-9 8-15 17-15 4-8 13-11 22-9 8 2 12 9 12 16 9 0 15 4 15 9h-66z" opacity="0.9" />
-        <path d="M244 42c0-9 7-15 15-15 4-8 12-11 20-8 7 2 11 8 11 14 8 0 13 4 13 9h-59z" opacity="0.85" />
-      </g>
-      <g className="sky-layer near" fill="#3a424c" opacity="0.95">
-        <path d="M6 80c0-12 10-20 21-20 5-10 17-14 27-11 9 3 14 11 14 19 10 0 18 5 18 12H6z" />
-        <path d="M182 92c0-10 8-17 17-17 5-8 14-11 22-9 7 2 11 9 11 16 8 0 14 4 14 10h-64z" />
-      </g>
-
-      <g className="sky-rain">
-        {RAIN_DROPS.map((drop) => (
-          <line
-            key={drop.key}
-            className="rain-drop"
-            x1={drop.x}
-            y1={drop.y}
-            x2={drop.x - 5}
-            y2={drop.y + drop.length}
-            stroke="#dfe7ee"
-            strokeWidth="1.3"
-            strokeLinecap="round"
-            style={{ '--drop-duration': drop.duration, '--drop-delay': drop.delay }}
-          />
-        ))}
-      </g>
-    </svg>
-  )
-}
 
 /** The bird on the sill: round chick, cream belly, tiny flipper wings. */
 function Bird({ left, picked, jumping, walking, onPick }) {
@@ -202,13 +410,11 @@ function Bird({ left, picked, jumping, walking, onPick }) {
 function Plant() {
   return (
     <svg className="scene-plant" viewBox="0 0 30 34" aria-hidden="true">
-      {/* three bold leaves, base at the pot mouth */}
       <path d="M15 22.6C10 20.6 6 15.6 5 9.6 10 10.6 14 15.6 15 22.6z" fill="#2f7d4f" />
       <path d="M15 22.6C20 20.6 24 15.6 25 9.6 20 10.6 16 15.6 15 22.6z" fill="#2f7d4f" />
       <path d="M15 22.6C12 14.6 12 6.6 15 1.6 18 6.6 18 14.6 15 22.6z" fill="#52b070" />
       <path d="M15 22.6C14 16.6 15 10.6 18 6.6 18.5 12.6 17 18.6 15 22.6z" fill="#3f9a5f" />
 
-      {/* taller pot: cream rim, terracotta body, woven texture */}
       <rect x="6.6" y="21" width="16.8" height="2.9" rx="0.6" fill="#fbf1e2" />
       <path d="M7 23.9h16l-2.3 9.1H9.3z" fill="#e07347" />
       <path d="M7 23.9h16l-.5 1.9H7.5z" fill="#cb5f37" opacity="0.75" />
@@ -222,18 +428,30 @@ function Plant() {
   )
 }
 
-const SKIES = { clear: ClearSky, cloudy: CloudySky, storm: StormSky }
-
-export default function WindowScene({ weather = 'clear' }) {
-  const Sky = SKIES[weather] ?? ClearSky
+/**
+ * @param {object} props
+ * @param {'clear'|'cloudy'|'storm'} [props.weather]
+ * @param {'dawn'|'day'|'evening'|'night'} [props.time] pin the sky to one bucket instead
+ *   of following the clock — handy for checking a state that the current hour hides.
+ */
+export default function WindowScene({ weather = 'clear', time: fixedTime = null }) {
   const showBird = weather !== 'clear'
 
   const sceneRef = useRef(null)
+  const [time, setTime] = useState(() => fixedTime ?? timeOfDay())
   const [picked, setPicked] = useState(false)
   const [left, setLeft] = useState(14)
   const [jumping, setJumping] = useState(false)
   const [walking, setWalking] = useState(false)
   const direction = useRef(0)
+
+  // The sky follows the clock while the widget is open, without waiting for a refresh.
+  useEffect(() => {
+    if (fixedTime) return undefined
+    const tick = () => setTime(timeOfDay())
+    const id = window.setInterval(tick, 60_000)
+    return () => window.clearInterval(id)
+  }, [fixedTime])
 
   const maxLeft = useCallback(() => {
     const width = sceneRef.current?.offsetWidth ?? 336
@@ -316,7 +534,7 @@ export default function WindowScene({ weather = 'clear' }) {
   return (
     <div className="scene" aria-hidden={!picked} ref={sceneRef}>
       <div className="scene-glass">
-        <Sky />
+        <Sky time={time} weather={weather} />
       </div>
       <div className="scene-sill">
         <div className="scene-sill-face" />
