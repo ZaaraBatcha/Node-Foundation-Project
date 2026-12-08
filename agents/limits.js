@@ -7,7 +7,7 @@
 //
 // The numbers are a chain, not three independent guesses:
 //
-//   0 ──────────── 6.5s ──────────────── 10s
+//   0 ───────────── 12s ──────────────── 15s
 //   sources answer   labelling runs      refresh must be done
 //
 // A source that misses its slot is reported as timed out; labelling still gets the
@@ -18,11 +18,17 @@
 // enforced by `withDeadline` around the calls, not by the client.
 //
 const REQUEST_TIMEOUT_MS = 10_000 // one HTTP attempt; the API rejects anything shorter
-const SOURCE_BUDGET_MS = 6_500 // all four sources must have answered by here
-const REFRESH_BUDGET_MS = 10_000 // whole refresh, including labelling
+const SOURCE_BUDGET_MS = 12_000 // all four sources must have answered by here
+const REFRESH_BUDGET_MS = 15_000 // whole refresh, including labelling
+
 // A source's model call gives up earlier than the source budget, so the rows that
 // were already read can still be returned instead of the whole source failing.
 const MODEL_BUDGET_MS = 4_000
+
+// Gmail is the expensive one: up to 15 emails with bodies, and one 503 retry can
+// double the call. Measured 1.7s for 12 emails, 7.0s for 18 with a retry — 4s was
+// guaranteed to expire, which is why Gmail failed on nearly every refresh.
+const GMAIL_MODEL_BUDGET_MS = 9_500
 
 // Below this, a model call cannot plausibly finish, so rules are used directly
 // instead of starting a request we would abandon.
@@ -33,5 +39,6 @@ module.exports = {
   SOURCE_BUDGET_MS,
   REFRESH_BUDGET_MS,
   MODEL_BUDGET_MS,
+  GMAIL_MODEL_BUDGET_MS,
   MIN_MODEL_TIME_MS,
 }

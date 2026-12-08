@@ -13,10 +13,10 @@ const DEFAULT_QUERY = 'category:primary newer_than:14d'
 // The window is time-based ("newer_than:14d") rather than a message count, so
 // "recent" means recent. The cap only exists so a flooded inbox cannot blow up the
 // request; older confirmations would otherwise drop out of the list silently.
-const DEFAULT_MAX_RESULTS = 30
+const DEFAULT_MAX_RESULTS = 15
 
 // Enough of an email to spot a deadline or a request; not the whole newsletter.
-const MAX_BODY_CHARS = 1200
+const MAX_BODY_CHARS = 800
 
 /** Removes markup, styles and scripts so the agent reads words, not CSS. */
 function stripHtml(html) {
