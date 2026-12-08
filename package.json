@@ -25,7 +25,8 @@
     "test:calendar": "node scripts/test-calendar.mjs",
     "test:notion-page-agent": "node --env-file-if-exists=.env scripts/test-notion-page-agent.mjs",
     "test:time-of-day": "node scripts/test-time-of-day.mjs",
-    "test:refresh-budget": "node scripts/test-refresh-budget.mjs"
+    "test:refresh-budget": "node scripts/test-refresh-budget.mjs",
+    "test:notes": "node scripts/test-notes.mjs"
   },
   "dependencies": {
     "@fontsource/dm-sans": "^5.3.1",

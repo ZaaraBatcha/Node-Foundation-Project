@@ -9,7 +9,12 @@ const require = createRequire(import.meta.url)
 const { withDeadline } = require('../agents/deadline.js')
 const { fromPageBlock } = require('../electron/tasks.js')
 const { labelItems } = require('../agents/orchestrator.js')
-const { REFRESH_BUDGET_MS, SOURCE_BUDGET_MS } = require('../agents/limits.js')
+const {
+  REFRESH_BUDGET_MS,
+  SOURCE_BUDGET_MS,
+  MODEL_BUDGET_MS,
+  GMAIL_MODEL_BUDGET_MS,
+} = require('../agents/limits.js')
 
 let failures = 0
 const check = (condition, message) => {
@@ -90,7 +95,8 @@ console.log('\n3. Falling back to rows when the model is out:')
 console.log('\n4. The budget chain:')
 {
   check(SOURCE_BUDGET_MS < REFRESH_BUDGET_MS, 'sources finish before the whole refresh must')
-  check(REFRESH_BUDGET_MS === 10_000, 'the whole refresh is capped at 10s')
+  check(GMAIL_MODEL_BUDGET_MS > MODEL_BUDGET_MS, 'Gmail gets a larger model budget than the structured sources')
+  check(REFRESH_BUDGET_MS === 15_000, 'the whole refresh is capped at 15s')
 }
 
 console.log(failures === 0 ? '\n✓ All refresh-budget checks passed' : `\n✗ ${failures} check(s) failed`)

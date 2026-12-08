@@ -1,12 +1,27 @@
 import { formatWhen, sourceLabel } from '../lib/items.js'
 
-export default function TaskItem({ item }) {
+export default function TaskItem({ item, hasNote = false, onOpen }) {
   // Events show a time range from start/end; tasks show a due date.
   const due = formatWhen(item)
   const labelSlug = item.label ? item.label.replace(/\s+/g, '-') : null
 
   return (
-    <li className={`item tone-${due.tone}${item.leaving ? ' item-leaving' : ''}`}>
+    <li
+      className={`item tone-${due.tone}${item.leaving ? ' item-leaving' : ''}${onOpen ? ' item-openable' : ''}`}
+      onClick={onOpen ? () => onOpen(item) : undefined}
+      onKeyDown={
+        onOpen
+          ? (event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault()
+                onOpen(item)
+              }
+            }
+          : undefined
+      }
+      role={onOpen ? 'button' : undefined}
+      tabIndex={onOpen ? 0 : undefined}
+    >
       <span className="item-title">{item.title}</span>
 
       <span className="item-meta">
@@ -30,6 +45,10 @@ export default function TaskItem({ item }) {
               {item.module}
             </span>
           ) : null}
+
+          {/* A note exists on this row. Shown as a dot rather than text, so the
+              meta line stays short in the compact window too. */}
+          {hasNote ? <span className="note-dot" title="Has a note" /> : null}
 
           <span className={`source-badge source-${item.source}`}>
             {sourceLabel(item.source)}

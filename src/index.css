@@ -61,6 +61,9 @@ body {
 /* --- Shell ------------------------------------------------------------- */
 
 .widget {
+  /* A size container: the chick and plant scale from the widget's width, so they
+     grow and shrink *with* the window instead of snapping at the end. */
+  container-type: inline-size;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -165,7 +168,10 @@ body {
 
 .scene-glass {
   position: relative;
-  height: 124px;
+  /* The sky is authored at 336×117. Keeping the glass at that ratio means the SVG
+     scales uniformly, so the moon stays round and the clouds keep their shape at
+     both window sizes. A fixed height would stretch them when the window widens. */
+  aspect-ratio: 336 / 117;
   overflow: hidden;
   border: 7px solid var(--frame);
   border-bottom: none;
@@ -289,9 +295,14 @@ body {
 .scene-bird {
   position: absolute;
   left: 14px;
-  bottom: 24px;
-  width: 50px;
-  height: 46px;
+  /* 50px at 360 wide, 58px at 760; between, it follows the container. */
+  bottom: clamp(24px, 3.45cqw, 26px);
+  width: clamp(50px, 7.63cqw, 58px);
+  aspect-ratio: 30 / 28;
+  height: auto;
+  /* The clamp() lands on the minimum a little before the window finishes shrinking;
+     a short transition eases that step instead of letting it snap. */
+  transition: width 180ms linear;
   z-index: 3;
   cursor: pointer;
   transform-origin: 50% 100%;
@@ -322,9 +333,11 @@ body {
 .scene-plant {
   position: absolute;
   right: 14px;
-  bottom: 24px;
-  width: 42px;
-  height: 47px;
+  bottom: clamp(24px, 3.45cqw, 26px);
+  width: clamp(42px, 6.6cqw, 50px);
+  aspect-ratio: 30 / 34;
+  height: auto;
+  transition: width 180ms linear;
   z-index: 3;
   transform-origin: 50% 100%;
   /* A soft shadow lifts it off the sky and the sill. */
@@ -725,6 +738,24 @@ body {
 
 /* --- Footer ----------------------------------------------------------- */
 
+.widget.expanded .footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.widget.expanded .refresh {
+  width: auto;
+  padding: 6px 16px;
+}
+
+.footer-time {
+  margin-left: auto;
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
+  color: rgba(255, 236, 214, 0.4);
+}
+
 .footer {
   flex: 0 0 auto;
   padding: 8px 12px;
@@ -773,3 +804,466 @@ body {
   background: rgba(255, 236, 214, 0.22);
   border-radius: 3px;
 }
+
+/* --- Expanded window -------------------------------------------------- */
+/* 760×700. The scene keeps its aspect ratio; the three columns take the rest.
+   Everything here is layout — no data changes between the two sizes. */
+
+.widget.expanded .content {
+  padding: 8px 10px 10px;
+  gap: 6px;
+}
+
+.expand-toggle {
+  -webkit-app-region: no-drag;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 236, 214, 0.12);
+  color: var(--on-wood-soft);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.expand-toggle:hover {
+  background: rgba(255, 236, 214, 0.24);
+  color: var(--on-wood);
+}
+
+.titlebar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Tabs sit under the sill: Tasks and Reminders share the window rather than
+   stacking, which is what made the first expanded layout crowded. */
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.25);
+  padding-bottom: 0;
+}
+
+.tab {
+  -webkit-app-region: no-drag;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 7px 7px 0 0;
+  padding: 5px 11px;
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: rgba(255, 236, 214, 0.55);
+  background: transparent;
+  cursor: pointer;
+  position: relative;
+  top: 1px;
+}
+
+.tab:hover {
+  color: rgba(255, 236, 214, 0.85);
+}
+
+.tab-on {
+  color: var(--ink);
+  background: var(--card);
+  border-color: rgba(0, 0, 0, 0.25);
+}
+
+.tab-count {
+  font-weight: 500;
+  opacity: 0.65;
+  margin-left: 4px;
+}
+
+.tabs-spacer {
+  flex: 1;
+}
+
+.add-reminder {
+  -webkit-app-region: no-drag;
+  border: 1px solid #c9ad86;
+  border-radius: 6px;
+  padding: 4px 9px;
+  margin-bottom: 3px;
+  background: #e9d6b2;
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.add-reminder:hover {
+  background: #f0e3cb;
+}
+
+/* Three columns, one per label. Each scrolls on its own so one busy column never
+   pushes the others out of view. */
+.columns {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  /* Grid items default to min-width:auto, which lets a long row push the column
+     past the window edge. The rows must shrink instead. */
+  min-width: 0;
+}
+
+.column-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: 0 0 auto;
+  padding: 2px 2px 5px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.28);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: rgba(255, 236, 214, 0.6);
+}
+
+.column-head strong {
+  color: rgba(255, 236, 214, 0.85);
+}
+
+.column-urgent .column-head strong {
+  color: #f0a486;
+}
+
+.column-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-top: 6px;
+  padding-right: 2px;
+}
+
+.column-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.column-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 236, 214, 0.22);
+  border-radius: 3px;
+}
+
+.reminders::-webkit-scrollbar {
+  width: 6px;
+}
+
+.reminders::-webkit-scrollbar-thumb {
+  background: rgba(255, 236, 214, 0.22);
+  border-radius: 3px;
+}
+
+.column-empty {
+  margin: 8px 2px;
+  font-size: 10px;
+  color: rgba(255, 236, 214, 0.35);
+}
+
+/* The handled column is history: readable but clearly secondary. */
+.column-handled .item {
+  opacity: 0.62;
+}
+
+.column-handled .item-title {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+  text-decoration-color: #b39a74;
+}
+
+/* At 240px a row can afford the reason line, which compact hides on hover. */
+.widget.expanded .item-reason {
+  display: block;
+}
+
+.item-openable {
+  cursor: pointer;
+}
+
+.widget.expanded .item-openable:focus-visible,
+.list-scroll .item-openable:focus-visible {
+  outline: 2px solid rgba(184, 135, 47, 0.6);
+  outline-offset: 1px;
+}
+
+.widget.expanded .item:hover {
+  background: #f5e9d3;
+}
+
+/* A note exists on this item. */
+.note-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #b8872f;
+  flex: 0 0 auto;
+}
+
+/* --- Reminders tab ---------------------------------------------------- */
+
+.reminders {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.reminder {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1px solid #dcc9a9;
+  border-left: 3px solid #b8872f;
+  background: var(--card);
+}
+
+.reminder-done {
+  opacity: 0.55;
+}
+
+.reminder-done .reminder-text {
+  text-decoration: line-through;
+  text-decoration-color: #b39a74;
+}
+
+.reminder-check {
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border-radius: 4px;
+  border: 1.5px solid #b3936a;
+  background: #f7edda;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+
+.reminder-done .reminder-check {
+  background: var(--urgent);
+  border-color: #8b3d22;
+}
+
+.reminder-text {
+  flex: 1 1 auto;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--ink);
+}
+
+.reminder-when {
+  flex: 0 0 auto;
+  font-size: 9px;
+  color: #8a7451;
+}
+
+.reminder-delete {
+  border: none;
+  background: transparent;
+  color: #a8875f;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+
+.reminder-delete:hover {
+  background: rgba(165, 70, 42, 0.12);
+  color: var(--urgent);
+}
+
+.reminders-empty {
+  margin: 10px 2px;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: rgba(255, 236, 214, 0.4);
+}
+
+/* --- Row popup -------------------------------------------------------- */
+
+.popup-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  background: rgba(22, 13, 7, 0.62);
+}
+
+.popup {
+  width: 352px;
+  max-width: calc(100% - 24px);
+  background: var(--card);
+  border: 1px solid #cbb18a;
+  border-radius: 12px;
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+
+.popup-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 13px 0;
+}
+
+.popup-close {
+  border: none;
+  background: transparent;
+  color: #8a7451;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.popup-body {
+  padding: 3px 15px 14px;
+}
+
+.popup-title {
+  font-family: var(--font-display);
+  font-size: 15px;
+  line-height: 1.25;
+  color: var(--ink);
+  margin: 7px 0 5px;
+}
+
+.popup-reason {
+  margin: 0 0 11px;
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: #6f5c3e;
+}
+
+.popup-fields {
+  display: grid;
+  grid-template-columns: 76px 1fr;
+  gap: 5px 8px;
+  margin: 0 0 12px;
+  font-size: 10.5px;
+  color: #4b3823;
+}
+
+.popup-fields dt {
+  color: #8a7451;
+}
+
+.popup-fields dd {
+  margin: 0;
+}
+
+.popup-note {
+  width: 100%;
+  min-height: 74px;
+  resize: none;
+  border: 1px solid #cdb491;
+  border-radius: 8px;
+  background: #f7edda;
+  padding: 8px;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.popup-note:focus {
+  outline: 2px solid rgba(184, 135, 47, 0.45);
+  outline-offset: 1px;
+}
+
+.popup-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.popup-actions .refresh {
+  flex: 1;
+  padding: 7px;
+}
+
+.popup-primary {
+  background: #c2724a;
+  border-color: #a75c37;
+  color: #fff8ee;
+}
+
+.popup-primary:hover {
+  background: #b56a44;
+}
+
+.popup-primary:disabled {
+  opacity: 0.5;
+}
+
+.popup-hint {
+  margin: 7px 0 0;
+  font-size: 9.5px;
+  color: #8a7451;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .widget.expanded .item {
+    transition: none;
+  }
+}
+
+/* While the window is being resized, decorative motion is paused so the frames go
+   to layout rather than compositing clouds and rain. */
+.widget.resizing .sky-layer,
+.widget.resizing .sky-rain,
+.widget.resizing .scene-bird,
+.widget.resizing .scene-plant {
+  animation: none !important;
+}
+
+/* Zooming between the two sizes.
+   The window is transparent and is resized once; the widget itself grows with a CSS
+   transition, centred, which is what makes the motion smooth and diagonal.
+
+   .zoom-prep applies the same geometry with no transition. Without it the first
+   style change is recorded as `height: 100% -> 540px`, and percentages re-resolve
+   when the window grows — so the height animated down from 684 and then reversed. */
+.widget.zoom-prep,
+.widget.zooming {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.widget.zooming {
+  transition:
+    width 340ms cubic-bezier(0.32, 0, 0.24, 1),
+    height 340ms cubic-bezier(0.32, 0, 0.24, 1);
+}
+

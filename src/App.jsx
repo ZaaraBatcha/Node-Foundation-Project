@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import sample from '../data/sample.json'
 import TaskList from './components/TaskList.jsx'
 import { sortItems } from './lib/items.js'
@@ -6,10 +7,19 @@ import { messageFor } from './lib/notion-messages.js'
 import { mergeRefresh } from './lib/refresh.mjs'
 import { dedupeItems } from './lib/dedupe.mjs'
 import WindowScene, { weatherFor } from './components/WindowScene.jsx'
+import ExpandedTasks from './components/ExpandedTasks.jsx'
+import ReminderList from './components/ReminderList.jsx'
+import Popup from './components/Popup.jsx'
 
 // Gmail is a filtered feed, not a task list. Without a cap it can crowd out the
 // things the user actually wrote down.
 const GMAIL_LIMIT = 5
+
+// Keep in sync with WINDOW_SIZE / EXPANDED_SIZE in electron/main.js. The page needs
+// both sizes because it animates the widget between them inside the (transparent)
+// window.
+const COMPACT_SIZE = { width: 360, height: 540 }
+const EXPANDED_SIZE = { width: 760, height: 684 }
 
 function formatTime(date) {
   return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -23,6 +33,26 @@ export default function App() {
   // Seconds since the refresh started. A spinner alone looks frozen; a number that
   // moves says "still working" without promising a duration.
   const [busySeconds, setBusySeconds] = useState(0)
+
+  // Expanded window: three columns and the Reminders tab. The window size itself is
+  // owned by the main process; this mirrors it for layout.
+  const [expanded, setExpanded] = useState(false)
+  const [tab, setTab] = useState('tasks')
+
+  // Local-only data: notes attached to items, and free-standing reminders.
+  const [notes, setNotes] = useState({})
+  const [reminders, setReminders] = useState([])
+
+  // { kind: 'note', item } | { kind: 'new-reminder' } | null
+  const [popup, setPopup] = useState(null)
+
+  // True while the window is being resized: decorative animation is paused so the
+  // frames go to layout instead of drifting clouds.
+  const [resizing, setResizing] = useState(false)
+
+  // { width, height } while the widget is growing/shrinking; null at rest.
+  const [zoom, setZoom] = useState(null)
+  const animating = useRef(false)
   // One notice per failing source, so "Notion is down" never hides "Gmail is fine".
   const [notices, setNotices] = useState([])
   // One bar for everything that is hidden by default: undated rows and finished ones.
@@ -136,6 +166,141 @@ export default function App() {
     }
   }, [useFallback])
 
+  const applyLocalState = useCallback((state) => {
+    if (!state) return
+    setNotes(state.itemNotes ?? {})
+    setReminders(state.reminders ?? [])
+  }, [])
+
+  // Notes and the remembered window size come from the main process on launch.
+  useEffect(() => {
+    const getNotes = window.widget?.getNotes
+    if (!getNotes) return
+
+    getNotes()
+      .then((state) => {
+        // The widget always opens compact; expanding is a deliberate action.
+        applyLocalState(state)
+      })
+      .catch((error) => console.warn('Could not read notes:', error))
+  }, [applyLocalState])
+
+  // A painted frame between phases. requestAnimationFrame is paused for an occluded
+  // window, which would leave the sequence stuck half-expanded; a timer always runs,
+  // and 40ms is enough for the browser to paint a style change.
+  const nextFrame = () => new Promise((resolve) => setTimeout(resolve, 40))
+
+  const toggleExpanded = useCallback(async () => {
+    // One animation at a time: a second click mid-flight would fight the first.
+    if (animating.current) return
+    animating.current = true
+
+    const bridge = window.widget?.setExpanded
+
+    // Browser preview / no bridge: just switch layouts.
+    if (!bridge) {
+      setExpanded((current) => !current)
+      animating.current = false
+      return
+    }
+
+    setResizing(true)
+
+    try {
+      if (!expanded) {
+        // Pin the widget centred at its current pixel size *without* a transition,
+        // then enable transitions on the next frame. The pixel size has to land
+        // before the window grows: otherwise the transition records a percentage
+        // start value, which re-resolves and animates the wrong way.
+        flushSync(() => setZoom({ ...COMPACT_SIZE, animate: false }))
+        await nextFrame()
+        flushSync(() => setZoom({ ...COMPACT_SIZE, animate: true }))
+        await nextFrame()
+
+        await bridge(true)
+        await nextFrame()
+
+        // Grow from a known 360×540, switching layout in the same paint.
+        flushSync(() => {
+          setExpanded(true)
+          setZoom({ ...EXPANDED_SIZE, animate: true })
+        })
+
+        await new Promise((resolve) => setTimeout(resolve, 380))
+      } else {
+        // Shrink first; the window follows once the widget is small again.
+        flushSync(() => setZoom({ ...EXPANDED_SIZE, animate: false }))
+        await nextFrame()
+        flushSync(() => setZoom({ ...EXPANDED_SIZE, animate: true }))
+        await nextFrame()
+
+        flushSync(() => setZoom({ ...COMPACT_SIZE, animate: true }))
+        await new Promise((resolve) => setTimeout(resolve, 380))
+
+        // Commit the compact layout before the window shrinks, or the three-column
+        // layout is briefly drawn inside the small window.
+        flushSync(() => setExpanded(false))
+        await bridge(false)
+      }
+    } catch (error) {
+      console.warn('Could not resize the window:', error)
+      setExpanded(!expanded)
+    } finally {
+      setZoom(null)
+      setResizing(false)
+      animating.current = false
+    }
+  }, [expanded])
+
+  // ⌘E asks the main process to resize; Esc closes whatever popup is open.
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'e') {
+        event.preventDefault()
+        toggleExpanded()
+      } else if (event.key === 'Escape') {
+        setPopup(null)
+      }
+    }
+
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [toggleExpanded])
+
+  const saveItemNote = useCallback(
+    async (text) => {
+      if (popup?.kind !== 'note') return
+      const state = await window.widget?.saveNote?.(popup.item.id, text)
+      applyLocalState(state)
+      setPopup(null)
+    },
+    [popup, applyLocalState],
+  )
+
+  const addReminder = useCallback(
+    async (text) => {
+      const state = await window.widget?.addReminder?.(text)
+      applyLocalState(state)
+      setPopup(null)
+      setTab('reminders')
+    },
+    [applyLocalState],
+  )
+
+  const toggleReminder = useCallback(
+    async (id) => {
+      applyLocalState(await window.widget?.toggleReminder?.(id))
+    },
+    [applyLocalState],
+  )
+
+  const removeReminder = useCallback(
+    async (id) => {
+      applyLocalState(await window.widget?.removeReminder?.(id))
+    },
+    [applyLocalState],
+  )
+
   useEffect(() => {
     // Guard: StrictMode runs effects twice in development, and each run would
     // otherwise cost a Notion + Gmail + Gemini round trip.
@@ -198,70 +363,146 @@ export default function App() {
   // Leaving rows stay in place (sorted with the rest) while they animate out.
   const shown = leaving.length > 0 ? sortItems([...visible, ...leaving]) : visible
 
+  const noticeBlock = notices.map((notice) => (
+    <p
+      key={`${notice.source}-${notice.kind}`}
+      className={`notice notice-${notice.source === 'empty' ? 'empty' : notice.kind}`}
+      role="status"
+    >
+      {messageFor(notice.kind, hasList, notice.source)}
+    </p>
+  ))
+
+  const openItem = (item) => setPopup({ kind: 'note', item })
+
   return (
-    <div className="widget">
+    <div
+      className={`widget${expanded ? ' expanded' : ''}${resizing ? ' resizing' : ''}${
+        zoom ? (zoom.animate ? ' zooming' : ' zoom-prep') : ''
+      }`}
+      style={zoom ? { width: `${zoom.width}px`, height: `${zoom.height}px` } : undefined}
+    >
       {/* Frameless window: this strip is the drag handle */}
       <header className="titlebar">
         <span className="title">Briefing</span>
-        <button
-          type="button"
-          className="close"
-          title="Close"
-          onClick={() => window.widget?.close()}
-        >
-          ×
-        </button>
+        <span className="titlebar-actions">
+          <button
+            type="button"
+            className="expand-toggle"
+            title={expanded ? 'Collapse (⌘E)' : 'Expand (⌘E)'}
+            aria-label={expanded ? 'Collapse' : 'Expand'}
+            onClick={toggleExpanded}
+          >
+            {expanded ? '⌄' : '⌃'}
+          </button>
+          <button
+            type="button"
+            className="close"
+            title="Close"
+            onClick={() => window.widget?.close()}
+          >
+            ×
+          </button>
+        </span>
       </header>
 
       <main className="content">
-        <WindowScene weather={weatherFor(items ?? [])} />
+        <WindowScene weather={weatherFor(items ?? [])} expanded={expanded} />
 
-        <p className="updated">
-          {loading ? 'Loading…' : `Updated ${formatTime(updatedAt)}`}
-        </p>
-
-        {notices.map((notice) => (
-          <p
-            key={`${notice.source}-${notice.kind}`}
-            className={`notice notice-${notice.source === 'empty' ? 'empty' : notice.kind}`}
-            role="status"
-          >
-            {messageFor(notice.kind, hasList, notice.source)}
-          </p>
-        ))}
-
-        {/* Only this column scrolls: the window and the footer stay put. */}
-        <div className="list-scroll">
-          {loading ? (
-            <p className="empty">Loading your tasks…</p>
-          ) : (
-            <TaskList items={shown} />
-          )}
-
-          {!loading && hidden.length > 0 && (
-            <>
+        {expanded ? (
+          <>
+            <div className="tabs" role="tablist">
               <button
                 type="button"
-                className="hidden-bar"
-                onClick={() => setShowHidden((value) => !value)}
+                role="tab"
+                aria-selected={tab === 'tasks'}
+                className={`tab${tab === 'tasks' ? ' tab-on' : ''}`}
+                onClick={() => setTab('tasks')}
               >
-                <span className="hidden-arrow">{showHidden ? '▾' : '▸'}</span>
-                <span className="hidden-label">
-                  {showHidden ? 'Hide' : 'Show'} {hidden.length} hidden
-                </span>
-                <span className="hidden-detail">
-                  {undated.length} undated · {handled.length} handled
-                </span>
+                Tasks
+                <span className="tab-count">{(items ?? []).length}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === 'reminders'}
+                className={`tab${tab === 'reminders' ? ' tab-on' : ''}`}
+                onClick={() => setTab('reminders')}
+              >
+                Reminders
+                <span className="tab-count">{reminders.filter((entry) => !entry.done).length}</span>
               </button>
 
-              {showHidden && <TaskList items={hidden} />}
-            </>
-          )}
-        </div>
+              <span className="tabs-spacer" />
+
+              <button
+                type="button"
+                className="add-reminder"
+                onClick={() => setPopup({ kind: 'new-reminder' })}
+              >
+                ＋ Add reminder
+              </button>
+            </div>
+
+            {noticeBlock}
+
+            {tab === 'tasks' ? (
+              loading ? (
+                <p className="empty">Loading your tasks…</p>
+              ) : (
+                <ExpandedTasks items={items ?? []} notes={notes} onOpen={openItem} />
+              )
+            ) : (
+              <ReminderList
+                reminders={reminders}
+                onToggle={toggleReminder}
+                onRemove={removeReminder}
+              />
+            )}
+          </>
+        ) : (
+          <>
+            <p className="updated">
+              {loading ? 'Loading…' : `Updated ${formatTime(updatedAt)}`}
+            </p>
+
+            {noticeBlock}
+
+            {/* Only this column scrolls: the window and the footer stay put. */}
+            <div className="list-scroll">
+              {loading ? (
+                <p className="empty">Loading your tasks…</p>
+              ) : (
+                <TaskList items={shown} notes={notes} onOpen={openItem} />
+              )}
+
+              {!loading && hidden.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    className="hidden-bar"
+                    onClick={() => setShowHidden((value) => !value)}
+                  >
+                    <span className="hidden-arrow">{showHidden ? '▾' : '▸'}</span>
+                    <span className="hidden-label">
+                      {showHidden ? 'Hide' : 'Show'} {hidden.length} hidden
+                    </span>
+                    <span className="hidden-detail">
+                      {undated.length} undated · {handled.length} handled
+                    </span>
+                  </button>
+
+                  {showHidden && (
+                    <TaskList items={hidden} notes={notes} onOpen={openItem} />
+                  )}
+                </>
+              )}
+            </div>
+          </>
+        )}
       </main>
 
       <footer className="footer">
-
         <button type="button" className="refresh" onClick={load} disabled={busy}>
           {busy && !loading
             ? busySeconds > 0
@@ -269,7 +510,24 @@ export default function App() {
               : 'Refreshing…'
             : 'Refresh'}
         </button>
+
+        {expanded ? (
+          <span className="footer-time">
+            {updatedAt ? `Updated ${formatTime(updatedAt)}` : 'Not updated yet'}
+          </span>
+        ) : null}
       </footer>
+
+      {popup ? (
+        <Popup
+          key={popup.kind === 'note' ? popup.item.id : 'new-reminder'}
+          item={popup.kind === 'note' ? popup.item : null}
+          initialNote={popup.kind === 'note' ? (notes[popup.item.id]?.text ?? '') : ''}
+          onSaveNote={saveItemNote}
+          onAddReminder={addReminder}
+          onClose={() => setPopup(null)}
+        />
+      ) : null}
     </div>
   )
 }

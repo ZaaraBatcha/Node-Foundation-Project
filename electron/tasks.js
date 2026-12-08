@@ -16,7 +16,12 @@ const { readChecklistSection } = require('../agents/notion/page-source')
 const { extractPageItems } = require('../agents/notion')
 const { readCalendarEvents } = require('../agents/notion/calendar-source')
 const { labelItems } = require('../agents/orchestrator')
-const { SOURCE_BUDGET_MS, REFRESH_BUDGET_MS, MODEL_BUDGET_MS } = require('../agents/limits')
+const {
+  SOURCE_BUDGET_MS,
+  REFRESH_BUDGET_MS,
+  MODEL_BUDGET_MS,
+  GMAIL_MODEL_BUDGET_MS,
+} = require('../agents/limits')
 const { withDeadline } = require('../agents/deadline')
 
 /** A failure the widget can explain, tagged with which kind of failure it is. */
@@ -218,6 +223,20 @@ async function getCalendarItems() {
 }
 
 // --- Gmail -----------------------------------------------------------------
+//
+// Classifying the same emails on every refresh was the reason Gmail was the slowest
+// source: the agent takes 2–8s and one 503 retry can double it. Emails are immutable,
+// so a judgement is reused for the rest of the day — the day matters because the agent
+// turns "Friday" into a date, and that answer changes tomorrow.
+const gmailLabelCache = new Map() // email id -> { day, item }
+
+/** Local calendar day, so the cache rolls over at midnight rather than UTC. */
+function dayKey(date = new Date()) {
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000)
+  return local.toISOString().slice(0, 10)
+}
+
+
 
 async function getGmailItems() {
   let emails
@@ -231,25 +250,62 @@ async function getGmailItems() {
 
   if (emails.length === 0) return []
 
-  let items
-  try {
-    ;({ items } = await withDeadline(extractGmailItems(emails), MODEL_BUDGET_MS, 'Gmail agent'))
-  } catch (error) {
-    const message = error?.message ?? String(error)
-    // Gmail has no raw-row fallback: the agent is what decides which emails are
-    // actionable. A timeout is the AI being slow, not Gmail being unreachable.
-    const kind = error?.kind === 'timeout' ? 'ai_busy' : agentFailureKind(error)
-    throw new TaskLoadError(kind, message, { cause: error })
+  const today = dayKey()
+
+  // Drop yesterday's judgements; their dates are no longer valid.
+  for (const [id, entry] of gmailLabelCache) {
+    if (entry.day !== today) gmailLabelCache.delete(id)
   }
 
-  const checked = verifyGmailOutput(emails, items)
-  if (checked.used === 'source') {
-    console.warn(`[tasks] Gmail: discarding agent output — ${checked.reason}`)
-    return []
+  const known = new Map() // id -> item | null (null = agent said "not actionable")
+  const fresh = []
+
+  for (const email of emails) {
+    const entry = gmailLabelCache.get(email.id)
+    if (entry && entry.day === today) known.set(email.id, entry.item)
+    else fresh.push(email)
   }
 
-  return checked.items
+  console.log(`[tasks] Gmail: ${fresh.length} new, ${known.size} already judged today`)
+
+  // Only new emails go to the model. No new mail means no model call at all.
+  if (fresh.length > 0) {
+    try {
+      const { items } = await withDeadline(
+        extractGmailItems(fresh),
+        GMAIL_MODEL_BUDGET_MS,
+        'Gmail agent',
+      )
+
+      const checked = verifyGmailOutput(fresh, items)
+      if (checked.used === 'source') {
+        console.warn(`[tasks] Gmail: discarding agent output — ${checked.reason}`)
+      } else {
+        const byId = new Map(items.map((item) => [item.id, item]))
+        for (const email of fresh) {
+          const item = byId.get(email.id) ?? null
+          known.set(email.id, item)
+          gmailLabelCache.set(email.id, { day: today, item })
+        }
+      }
+    } catch (error) {
+      // The agent failed, but emails judged earlier today are still valid. Showing
+      // those is better than dropping Gmail for the whole refresh.
+      if (known.size === 0) {
+        const message = error?.message ?? String(error)
+        const kind = error?.kind === 'timeout' ? 'ai_busy' : agentFailureKind(error)
+        throw new TaskLoadError(kind, message, { cause: error })
+      }
+      console.warn(
+        `[tasks] Gmail: ${fresh.length} new email(s) unclassified — ${error?.message ?? error}`,
+      )
+    }
+  }
+
+  // Source order, so the list does not reshuffle between refreshes.
+  return emails.map((email) => known.get(email.id)).filter(Boolean)
 }
+
 
 // --- Both ------------------------------------------------------------------
 
