@@ -8,6 +8,7 @@ const { NOTION_AGENT_PROMPT } = require('./notion/prompt')
 const { NOTION_PAGE_PROMPT } = require('./notion/page-prompt')
 const { localISODate } = require('./orchestrator/dates')
 const { withRetry } = require('./retry')
+const { REQUEST_TIMEOUT_MS } = require('./limits')
 
 // Gemini 3.5 Flash Lite is what Google currently points new keys at for this kind
 // of work — fast, cheap and on the free tier. Override with GEMINI_MODEL to try
@@ -63,7 +64,7 @@ async function extractNotionItems(tasks, options = {}) {
   }
 
   const model = options.model ?? process.env.GEMINI_MODEL ?? DEFAULT_MODEL
-  const ai = new GoogleGenAI({ apiKey })
+  const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: REQUEST_TIMEOUT_MS } })
 
   let response
   try {
@@ -171,7 +172,7 @@ async function extractPageItems(blocks, options = {}) {
   if (!apiKey) throw new NotionAgentError('Missing GEMINI_API_KEY — add it to .env (see .env.example)')
 
   const model = options.model ?? process.env.GEMINI_MODEL ?? DEFAULT_MODEL
-  const ai = new GoogleGenAI({ apiKey })
+  const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: REQUEST_TIMEOUT_MS } })
 
   let response
   try {

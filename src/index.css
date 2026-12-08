@@ -413,6 +413,7 @@ body {
 
 .notice-offline,
 .notice-unknown,
+.notice-timeout,
 .notice-rate_limited,
 .notice-ai_busy {
   background: #f7ecd3;

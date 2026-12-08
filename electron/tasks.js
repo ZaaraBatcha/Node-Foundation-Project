@@ -16,6 +16,8 @@ const { readChecklistSection } = require('../agents/notion/page-source')
 const { extractPageItems } = require('../agents/notion')
 const { readCalendarEvents } = require('../agents/notion/calendar-source')
 const { labelItems } = require('../agents/orchestrator')
+const { SOURCE_BUDGET_MS, REFRESH_BUDGET_MS, MODEL_BUDGET_MS } = require('../agents/limits')
+const { withDeadline } = require('../agents/deadline')
 
 /** A failure the widget can explain, tagged with which kind of failure it is. */
 class TaskLoadError extends Error {
@@ -54,6 +56,24 @@ function fromSource(task) {
     status: task.status ?? EMPTY,
     module: task.module ?? EMPTY,
     source: 'notion',
+  }
+}
+
+/**
+ * A page checkbox as an item, without the model. Titles are rawer (the model splits
+ * "task — detail, due Friday" into fields) but the row is real and its checked state
+ * is what decides "handled".
+ */
+function fromPageBlock(block) {
+  return {
+    id: block.id,
+    title: block.text,
+    due: EMPTY,
+    start: EMPTY,
+    end: EMPTY,
+    status: block.checked ? 'done' : 'not started',
+    module: EMPTY,
+    source: 'notion-page',
   }
 }
 
@@ -126,9 +146,16 @@ async function getNotionItems() {
 
   let items
   try {
-    ;({ items } = await extractNotionItems(tasks))
+    ;({ items } = await withDeadline(extractNotionItems(tasks), MODEL_BUDGET_MS, 'Notion agent'))
   } catch (error) {
-    throw new TaskLoadError(agentFailureKind(error), error?.message ?? String(error), { cause: error })
+    // The rows were read successfully; only tidying them failed. Missing dates are a
+    // smaller problem than a list with no Notion tasks at all.
+    const message = error?.message ?? String(error)
+    if (/Missing GEMINI_API_KEY/i.test(message)) {
+      throw new TaskLoadError('unknown', message, { cause: error })
+    }
+    console.warn(`[tasks] Notion: model unavailable (${message.slice(0, 60)}) — using rows as read`)
+    return tasks.map(fromSource)
   }
 
   const checked = verifyAgentOutput(tasks, items)
@@ -161,9 +188,14 @@ async function getPageItems() {
   if (blocks.length === 0) return []
 
   try {
-    return await extractPageItems(blocks)
+    return await withDeadline(extractPageItems(blocks), MODEL_BUDGET_MS, 'Capture agent')
   } catch (error) {
-    throw new TaskLoadError('unknown', error?.message ?? String(error), { cause: error })
+    const message = error?.message ?? String(error)
+    if (/Missing GEMINI_API_KEY/i.test(message)) {
+      throw new TaskLoadError('unknown', message, { cause: error })
+    }
+    console.warn(`[tasks] Capture page: model unavailable (${message.slice(0, 60)}) — using blocks as read`)
+    return blocks.map(fromPageBlock)
   }
 }
 
@@ -201,9 +233,13 @@ async function getGmailItems() {
 
   let items
   try {
-    ;({ items } = await extractGmailItems(emails))
+    ;({ items } = await withDeadline(extractGmailItems(emails), MODEL_BUDGET_MS, 'Gmail agent'))
   } catch (error) {
-    throw new TaskLoadError(agentFailureKind(error), error?.message ?? String(error), { cause: error })
+    const message = error?.message ?? String(error)
+    // Gmail has no raw-row fallback: the agent is what decides which emails are
+    // actionable. A timeout is the AI being slow, not Gmail being unreachable.
+    const kind = error?.kind === 'timeout' ? 'ai_busy' : agentFailureKind(error)
+    throw new TaskLoadError(kind, message, { cause: error })
   }
 
   const checked = verifyGmailOutput(emails, items)
@@ -236,27 +272,56 @@ function settle(result, source) {
 }
 
 /**
- * Read both sources concurrently. Each result is independent, so the widget can
- * show the Notion list even when Gmail is signed out, and vice versa.
+ * Read every source concurrently inside one budget, then label.
+ *
+ * Each result is independent, so the widget can show the Notion list even when
+ * Gmail is signed out, and vice versa. A source that misses its share of the budget
+ * is reported as timed out instead of holding the whole refresh open.
  *
  * @returns {Promise<{notion: {ok: boolean, items?: Array<object>, kind?: string, error?: string}, gmail: {ok: boolean, items?: Array<object>, kind?: string, error?: string}}>}
  */
 async function getAllTasks() {
-  const [notionResult, gmailResult, pageResult, calendarResult] = await Promise.allSettled([
-    getNotionItems(),
-    getGmailItems(),
-    getPageItems(),
-    getCalendarItems(),
-  ])
+  const startedAt = Date.now()
+  const sourceDeadline = startedAt + SOURCE_BUDGET_MS
 
-  const result = {
-    notion: settle(notionResult, 'Notion'),
-    gmail: settle(gmailResult, 'Gmail'),
-    page: settle(pageResult, 'Notion page'),
-    calendar: settle(calendarResult, 'Calendar'),
-  }
+  const jobs = [
+    ['notion', 'Notion', getNotionItems],
+    ['gmail', 'Gmail', getGmailItems],
+    ['page', 'Notion page', getPageItems],
+    ['calendar', 'Calendar', getCalendarItems],
+  ]
 
-  await labelEverything(result)
+  const timings = new Map()
+
+  const promises = jobs.map(([, label, read]) => {
+    const sourceStarted = Date.now()
+    return withDeadline(read(), sourceDeadline - Date.now(), label).then(
+      (value) => {
+        timings.set(label, { ms: Date.now() - sourceStarted, ok: true })
+        return value
+      },
+      (error) => {
+        timings.set(label, { ms: Date.now() - sourceStarted, ok: false })
+        throw error
+      },
+    )
+  })
+
+  const settled = await Promise.allSettled(promises)
+
+  const result = {}
+  jobs.forEach(([key, label], index) => {
+    result[key] = settle(settled[index], label)
+    const timing = timings.get(label)
+    const state = timing?.ok ? 'ok' : 'failed'
+    console.log(`[refresh] ${label} ${state} in ${((timing?.ms ?? 0) / 1000).toFixed(1)}s`)
+  })
+
+  // Whatever is left goes to labelling; if that is too little, the rules answer.
+  const remaining = Math.max(0, REFRESH_BUDGET_MS - (Date.now() - startedAt))
+  await labelEverything(result, { timeoutMs: remaining })
+
+  console.log(`[refresh] done in ${((Date.now() - startedAt) / 1000).toFixed(1)}s`)
 
   return result
 }
@@ -268,12 +333,12 @@ async function getAllTasks() {
  * Failures are logged, not thrown: unlabelled rows still render (with the empty
  * slot), which is better than losing the whole list because the model was down.
  */
-async function labelEverything(result) {
+async function labelEverything(result, options = {}) {
   const items = collectItems(result)
   if (items.length === 0) return
 
   try {
-    const { items: labelled, used } = await labelItems(items)
+    const { items: labelled, used } = await labelItems(items, { timeoutMs: options.timeoutMs })
     const byId = new Map(labelled.map((item) => [item.id, item]))
 
     for (const source of [result.notion, result.gmail, result.page, result.calendar]) {
@@ -293,6 +358,8 @@ async function labelEverything(result) {
 
 module.exports = {
   getAllTasks,
+  withDeadline,
+  fromPageBlock,
   getPageItems,
   getCalendarItems,
   collectItems,

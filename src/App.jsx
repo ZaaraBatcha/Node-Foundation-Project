@@ -20,6 +20,9 @@ export default function App() {
   const [items, setItems] = useState(null)
   const [updatedAt, setUpdatedAt] = useState(null)
   const [busy, setBusy] = useState(false)
+  // Seconds since the refresh started. A spinner alone looks frozen; a number that
+  // moves says "still working" without promising a duration.
+  const [busySeconds, setBusySeconds] = useState(0)
   // One notice per failing source, so "Notion is down" never hides "Gmail is fine".
   const [notices, setNotices] = useState([])
   // One bar for everything that is hidden by default: undated rows and finished ones.
@@ -163,6 +166,22 @@ export default function App() {
   const loading = items === null
   const hasList = Boolean(items?.length)
 
+  // Count up while a refresh is in flight. Cleared when it ends, so the label is
+  // never left showing a stale number.
+  useEffect(() => {
+    if (!busy) {
+      setBusySeconds(0)
+      return undefined
+    }
+
+    const started = Date.now()
+    const id = window.setInterval(() => {
+      setBusySeconds(Math.floor((Date.now() - started) / 1000))
+    }, 500)
+
+    return () => window.clearInterval(id)
+  }, [busy])
+
   // Quick-capture items are usually undated by nature and are the list the user is
   // actively working from, so they are never hidden behind the undated toggle.
   const isUndated = (item) => !item.start && !item.due && item.source !== 'notion-page'
@@ -244,7 +263,11 @@ export default function App() {
       <footer className="footer">
 
         <button type="button" className="refresh" onClick={load} disabled={busy}>
-          {busy && !loading ? 'Refreshing…' : 'Refresh'}
+          {busy && !loading
+            ? busySeconds > 0
+              ? `Refreshing… ${busySeconds}s`
+              : 'Refreshing…'
+            : 'Refresh'}
         </button>
       </footer>
     </div>

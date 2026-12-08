@@ -14,10 +14,16 @@ const MAX_ATTEMPTS = ATTEMPT_DELAYS_MS.length + 1
 // `{"error":{"code":503,"status":"UNAVAILABLE"}}`.
 const TRANSIENT = /503|429|UNAVAILABLE|overloaded|deadline exceeded|fetch failed|ETIMEDOUT|ECONNRESET|EAI_AGAIN/i
 
+// A request that ran into its own timeout is not going to be quick on the second
+// try — retrying doubles the wait. Everything else in TRANSIENT fails fast.
+const TIMED_OUT = /timed? ?out|timeout|aborted|AbortError/i
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 function isTransient(error) {
-  return TRANSIENT.test(String(error?.message ?? ''))
+  const message = String(error?.message ?? '')
+  if (TIMED_OUT.test(message)) return false
+  return TRANSIENT.test(message)
 }
 
 /**
