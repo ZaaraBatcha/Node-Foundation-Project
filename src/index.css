@@ -1330,7 +1330,9 @@ body {
 
 .dismissed {
   flex: 0 0 auto;
-  margin-top: 4px;
+  /* Always the last thing in the tab, even when the reminders list is empty and
+     nothing else is stretching. */
+  margin-top: auto;
   display: flex;
   flex-direction: column;
   gap: 6px;

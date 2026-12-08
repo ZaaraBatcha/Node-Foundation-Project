@@ -88,7 +88,7 @@ export default function Popup({ item = null, initialNote = '', onSaveNote, onAdd
             onChange={(event) => setText(event.target.value)}
             onKeyDown={onKeyDown}
             placeholder={
-              isReminder ? 'Call mum Friday — or anything worth remembering.' : 'Add a note for this task…'
+              isReminder ? 'Write anything worth remembering.' : 'Add a note for this task…'
             }
             maxLength={isReminder ? 200 : 500}
           />
@@ -107,11 +107,11 @@ export default function Popup({ item = null, initialNote = '', onSaveNote, onAdd
             </button>
           </div>
 
-          <p className="popup-hint">
-            {isReminder
-              ? 'Stored on this Mac · not written to Notion'
-              : 'Stored on this Mac · ⌘↵ saves · Esc closes'}
-          </p>
+          {/* The reminder popup needs no explanation line; the note popup keeps the
+              keyboard hint. */}
+          {isReminder ? null : (
+            <p className="popup-hint">Stored on this Mac · ⌘↵ saves · Esc closes</p>
+          )}
         </div>
       </div>
     </div>
