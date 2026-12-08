@@ -20,7 +20,7 @@ const columnFor = (item) => {
   return 'attention'
 }
 
-export default function ExpandedTasks({ items = [], notes = {}, onOpen }) {
+export default function ExpandedTasks({ items = [], notes = {}, onOpen, onDismiss }) {
   return (
     <div className="columns">
       {COLUMNS.map((column) => {
@@ -44,6 +44,7 @@ export default function ExpandedTasks({ items = [], notes = {}, onOpen }) {
                       item={item}
                       hasNote={Boolean(notes[item.id])}
                       onOpen={onOpen}
+                      onDismiss={item.source === 'gmail' ? onDismiss : undefined}
                     />
                   ))}
                 </ul>

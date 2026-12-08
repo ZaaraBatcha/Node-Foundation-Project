@@ -28,7 +28,8 @@ on this Mac only:
 ~/Library/Application Support/Briefing/briefing-notes.json
 ```
 
-Reminders are free-standing (`＋ Add reminder`): add, mark done, delete. Notes are attached to an
+Reminders are free-standing (`＋ Add reminder`): add, mark done, delete. Emails that are not tasks can be
+hidden with the small `×` on their row; the Reminders tab lists what was hidden and can restore it. Notes are attached to an
 item id, so they follow the task across refreshes. Deleting the file resets both.
 
 ## Start at login

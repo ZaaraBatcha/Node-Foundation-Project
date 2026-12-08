@@ -1,13 +1,25 @@
+import { useState } from 'react'
 import { formatWhen, sourceLabel } from '../lib/items.js'
 
-export default function TaskItem({ item, hasNote = false, onOpen }) {
+export default function TaskItem({ item, hasNote = false, onOpen, onDismiss }) {
+  // The fade happens on the row itself, before the parent removes it. Doing it the
+  // other way round (remove, then animate) needs a copy of the row to animate.
+  const [dismissing, setDismissing] = useState(false)
+
   // Events show a time range from start/end; tasks show a due date.
   const due = formatWhen(item)
   const labelSlug = item.label ? item.label.replace(/\s+/g, '-') : null
 
+  const dismiss = (event) => {
+    event.stopPropagation()
+    if (dismissing) return
+    setDismissing(true)
+    window.setTimeout(() => onDismiss?.(item), 280)
+  }
+
   return (
     <li
-      className={`item tone-${due.tone}${item.leaving ? ' item-leaving' : ''}${onOpen ? ' item-openable' : ''}`}
+      className={`item tone-${due.tone}${item.leaving ? ' item-leaving' : ''}${onOpen ? ' item-openable' : ''}${onDismiss ? ' item-with-x' : ''}${dismissing ? ' item-dismissing' : ''}`}
       onClick={onOpen ? () => onOpen(item) : undefined}
       onKeyDown={
         onOpen
@@ -59,6 +71,20 @@ export default function TaskItem({ item, hasNote = false, onOpen }) {
       {/* Why the label says what it says. Shown on hover — native title tooltips
           need the window focused, which an always-on-top widget usually is not. */}
       {item.reason ? <span className="item-reason">{item.reason}</span> : null}
+
+      {/* Only emails get this: a briefing shows arrivals, and some are not tasks.
+          A Notion row is a real task, so it is not dismissable by accident. */}
+      {onDismiss ? (
+        <button
+          type="button"
+          className="item-x"
+          aria-label={`Hide “${item.title}” from the briefing`}
+          title="Hide from briefing"
+          onClick={dismiss}
+        >
+          ×
+        </button>
+      ) : null}
     </li>
   )
 }

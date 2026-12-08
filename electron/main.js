@@ -8,6 +8,8 @@ const {
   addReminder,
   toggleReminder,
   removeReminder,
+  dismissItem,
+  restoreItem,
 } = require('./notes-store')
 
 // The app's data folder takes its name from here. Without this it is derived from
@@ -196,6 +198,10 @@ ipcMain.handle('reminders:add', (_event, text) => addReminder(dataDir(), text))
 ipcMain.handle('reminders:toggle', (_event, id) => toggleReminder(dataDir(), id))
 
 ipcMain.handle('reminders:remove', (_event, id) => removeReminder(dataDir(), id))
+
+ipcMain.handle('items:dismiss', (_event, item) => dismissItem(dataDir(), item))
+
+ipcMain.handle('items:restore', (_event, id) => restoreItem(dataDir(), id))
 
 // --- IPC: tasks ----------------------------------------------------------
 // The page asks for the list; the main process owns the Notion token and the

@@ -21,4 +21,8 @@ contextBridge.exposeInMainWorld('widget', {
   addReminder: (text) => ipcRenderer.invoke('reminders:add', text),
   toggleReminder: (id) => ipcRenderer.invoke('reminders:toggle', id),
   removeReminder: (id) => ipcRenderer.invoke('reminders:remove', id),
+
+  // Emails that are not tasks can be hidden from the briefing; restorable.
+  dismissItem: (item) => ipcRenderer.invoke('items:dismiss', item),
+  restoreItem: (id) => ipcRenderer.invoke('items:restore', id),
 })

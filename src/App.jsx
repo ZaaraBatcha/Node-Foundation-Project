@@ -10,6 +10,8 @@ import WindowScene, { weatherFor } from './components/WindowScene.jsx'
 import ExpandedTasks from './components/ExpandedTasks.jsx'
 import ReminderList from './components/ReminderList.jsx'
 import Popup from './components/Popup.jsx'
+import DismissedList from './components/DismissedList.jsx'
+import { withoutDismissed } from './lib/dismissals.mjs'
 
 // Gmail is a filtered feed, not a task list. Without a cap it can crowd out the
 // things the user actually wrote down.
@@ -42,6 +44,7 @@ export default function App() {
   // Local-only data: notes attached to items, and free-standing reminders.
   const [notes, setNotes] = useState({})
   const [reminders, setReminders] = useState([])
+  const [dismissed, setDismissed] = useState([])
 
   // { kind: 'note', item } | { kind: 'new-reminder' } | null
   const [popup, setPopup] = useState(null)
@@ -170,6 +173,7 @@ export default function App() {
     if (!state) return
     setNotes(state.itemNotes ?? {})
     setReminders(state.reminders ?? [])
+    setDismissed(state.dismissed ?? [])
   }, [])
 
   // Notes and the remembered window size come from the main process on launch.
@@ -301,6 +305,28 @@ export default function App() {
     [applyLocalState],
   )
 
+  // Emails only: the row's × sends id/title/source so the Reminders tab can show
+  // what was hidden and offer it back.
+  const dismissItem = useCallback(
+    async (item) => {
+      applyLocalState(
+        await window.widget?.dismissItem?.({
+          id: item.id,
+          title: item.title,
+          source: item.source,
+        }),
+      )
+    },
+    [applyLocalState],
+  )
+
+  const restoreItem = useCallback(
+    async (id) => {
+      applyLocalState(await window.widget?.restoreItem?.(id))
+    },
+    [applyLocalState],
+  )
+
   useEffect(() => {
     // Guard: StrictMode runs effects twice in development, and each run would
     // otherwise cost a Notion + Gmail + Gemini round trip.
@@ -331,6 +357,10 @@ export default function App() {
   const loading = items === null
   const hasList = Boolean(items?.length)
 
+  // Dismissed emails are removed before anything is counted: a hidden "urgent" must
+  // not keep the weather stormy or the tab count inflated.
+  const liveItems = withoutDismissed(items ?? [], dismissed)
+
   // Count up while a refresh is in flight. Cleared when it ends, so the label is
   // never left showing a stale number.
   useEffect(() => {
@@ -351,15 +381,15 @@ export default function App() {
   // actively working from, so they are never hidden behind the undated toggle.
   const isUndated = (item) => !item.start && !item.due && item.source !== 'notion-page'
 
-  const undated = (items ?? []).filter(isUndated)
-  const handled = (items ?? []).filter((item) => item.label === 'handled')
+  const undated = liveItems.filter(isUndated)
+  const handled = liveItems.filter((item) => item.label === 'handled')
 
   const isHidden = (item) => isUndated(item) || item.label === 'handled'
 
-  const hidden = (items ?? []).filter(isHidden)
+  const hidden = liveItems.filter(isHidden)
   // The bar divides the two lists: visible rows above it, revealed rows below it.
   // It never moves out from under the visible list.
-  const visible = (items ?? []).filter((item) => !isHidden(item))
+  const visible = liveItems.filter((item) => !isHidden(item))
   // Leaving rows stay in place (sorted with the rest) while they animate out.
   const shown = leaving.length > 0 ? sortItems([...visible, ...leaving]) : visible
 
@@ -407,7 +437,7 @@ export default function App() {
       </header>
 
       <main className="content">
-        <WindowScene weather={weatherFor(items ?? [])} expanded={expanded} />
+        <WindowScene weather={weatherFor(liveItems)} expanded={expanded} />
 
         {expanded ? (
           <>
@@ -420,7 +450,7 @@ export default function App() {
                 onClick={() => setTab('tasks')}
               >
                 Tasks
-                <span className="tab-count">{(items ?? []).length}</span>
+                <span className="tab-count">{liveItems.length}</span>
               </button>
               <button
                 type="button"
@@ -450,14 +480,22 @@ export default function App() {
               loading ? (
                 <p className="empty">Loading your tasks…</p>
               ) : (
-                <ExpandedTasks items={items ?? []} notes={notes} onOpen={openItem} />
+                <ExpandedTasks
+                  items={liveItems}
+                  notes={notes}
+                  onOpen={openItem}
+                  onDismiss={dismissItem}
+                />
               )
             ) : (
-              <ReminderList
-                reminders={reminders}
-                onToggle={toggleReminder}
-                onRemove={removeReminder}
-              />
+              <>
+                <ReminderList
+                  reminders={reminders}
+                  onToggle={toggleReminder}
+                  onRemove={removeReminder}
+                />
+                <DismissedList dismissed={dismissed} onRestore={restoreItem} />
+              </>
             )}
           </>
         ) : (
@@ -473,7 +511,12 @@ export default function App() {
               {loading ? (
                 <p className="empty">Loading your tasks…</p>
               ) : (
-                <TaskList items={shown} notes={notes} onOpen={openItem} />
+                <TaskList
+                  items={shown}
+                  notes={notes}
+                  onOpen={openItem}
+                  onDismiss={dismissItem}
+                />
               )}
 
               {!loading && hidden.length > 0 && (
@@ -493,7 +536,12 @@ export default function App() {
                   </button>
 
                   {showHidden && (
-                    <TaskList items={hidden} notes={notes} onOpen={openItem} />
+                    <TaskList
+                      items={hidden}
+                      notes={notes}
+                      onOpen={openItem}
+                      onDismiss={dismissItem}
+                    />
                   )}
                 </>
               )}
