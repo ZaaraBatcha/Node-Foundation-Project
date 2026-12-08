@@ -4,7 +4,7 @@ import TaskItem from './TaskItem.jsx'
  * Presentational list. It only knows about the `items` prop, so the same
  * component can render sample data now and real Notion/Gmail data later.
  */
-export default function TaskList({ items, notes = {}, onOpen }) {
+export default function TaskList({ items, notes = {}, onOpen, onDismiss }) {
   if (!items || items.length === 0) {
     return <p className="empty">Nothing due</p>
   }
@@ -17,6 +17,7 @@ export default function TaskList({ items, notes = {}, onOpen }) {
           item={item}
           hasNote={Boolean(notes[item.id])}
           onOpen={onOpen}
+          onDismiss={item.source === 'gmail' ? onDismiss : undefined}
         />
       ))}
     </ul>

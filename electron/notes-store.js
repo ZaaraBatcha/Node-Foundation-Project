@@ -7,7 +7,8 @@
 //   {
 //     "version": 1,
 //     "itemNotes": { "<item id>": { "text": "...", "updatedAt": "..." } },
-//     "reminders": [ { "id", "text", "createdAt", "done" } ]
+//     "reminders": [ { "id", "text", "createdAt", "done" } ],
+//     "dismissed": [ { "id", "title", "source", "hiddenAt" } ]
 //   }
 //
 const fs = require('node:fs')
@@ -24,7 +25,7 @@ const MAX_REMINDERS = 100
 
 const fileFor = (dir) => path.join(dir, FILE_NAME)
 
-const emptyState = () => ({ version: VERSION, itemNotes: {}, reminders: [] })
+const emptyState = () => ({ version: VERSION, itemNotes: {}, reminders: [], dismissed: [] })
 
 function isReminder(value) {
   return (
@@ -64,6 +65,11 @@ function readState(dir) {
       version: VERSION,
       itemNotes,
       reminders: Array.isArray(parsed.reminders) ? parsed.reminders.filter(isReminder) : [],
+      dismissed: Array.isArray(parsed.dismissed)
+        ? parsed.dismissed.filter(
+            (entry) => entry && typeof entry.id === 'string' && entry.id !== '',
+          )
+        : [],
     }
   } catch {
     return emptyState()
@@ -137,6 +143,48 @@ function removeReminder(dir, id) {
   return state
 }
 
+
+// --- Dismissed emails ------------------------------------------------------
+//
+// A briefing shows what arrived, not only what is a task. An email that is not one
+// can be hidden from the list — locally, by id, without touching Gmail. The title is
+// kept so the item can be restored from the Reminders tab.
+
+const MAX_DISMISSED = 200
+
+/**
+ * Hide one item from the briefing. Idempotent: dismissing twice does not duplicate.
+ * @param {{ id: string, title?: string, source?: string }} item
+ */
+function dismissItem(dir, item) {
+  const state = readState(dir)
+  if (!item || typeof item.id !== 'string' || item.id === '') return state
+  if (state.dismissed.some((entry) => entry.id === item.id)) return state
+
+  state.dismissed.unshift({
+    id: item.id,
+    title: clean(item.title, 200),
+    source: clean(item.source, 20),
+    hiddenAt: new Date().toISOString(),
+  })
+
+  // Oldest fall off rather than growing forever.
+  state.dismissed = state.dismissed.slice(0, MAX_DISMISSED)
+
+  writeState(dir, state)
+  return state
+}
+
+function restoreItem(dir, id) {
+  const state = readState(dir)
+  const next = state.dismissed.filter((entry) => entry.id !== id)
+  if (next.length !== state.dismissed.length) {
+    state.dismissed = next
+    writeState(dir, state)
+  }
+  return state
+}
+
 module.exports = {
   readState,
   writeState,
@@ -144,10 +192,13 @@ module.exports = {
   addReminder,
   toggleReminder,
   removeReminder,
+  dismissItem,
+  restoreItem,
   emptyState,
   MAX_NOTE_LENGTH,
   MAX_REMINDER_LENGTH,
   MAX_REMINDERS,
+  MAX_DISMISSED,
   FILE_NAME,
   VERSION,
 }

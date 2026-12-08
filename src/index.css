@@ -458,6 +458,7 @@ body {
 }
 
 .item {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -471,6 +472,62 @@ body {
 
 /* Ticked done: slide right and fade, then the row is removed. Only ever used when
    an item that was visible comes back handled — never on first load. */
+/* Room for the dismiss button without shortening every row's meta line. */
+.item-with-x {
+  padding-right: 22px;
+}
+
+/* The dismiss affordance: quiet until the row is hovered, so it does not compete
+   with the labels. */
+.item-x {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: #8a7451;
+  font-size: 12px;
+  line-height: 1;
+  opacity: 0.32;
+  cursor: pointer;
+  transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.item:hover .item-x,
+.item-x:focus-visible {
+  opacity: 1;
+}
+
+.item-x:hover {
+  background: rgba(165, 70, 42, 0.1);
+  color: var(--urgent);
+}
+
+/* Fade in place — no translate, no slide. The slide-away animation is reserved for
+   rows that leave because a refresh changed them. */
+.item-dismissing {
+  animation: fade-in-place 280ms ease-out forwards;
+  pointer-events: none;
+}
+
+@keyframes fade-in-place {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .item-dismissing {
+    animation-duration: 120ms;
+  }
+}
+
 .item-leaving {
   animation: slide-away 300ms ease-out forwards;
   pointer-events: none;
@@ -1267,3 +1324,91 @@ body {
     height 340ms cubic-bezier(0.32, 0, 0.24, 1);
 }
 
+
+/* --- Dismissed emails -------------------------------------------------- */
+/* The undo lives at the bottom of the Reminders tab: quiet, but present. */
+
+.dismissed {
+  flex: 0 0 auto;
+  margin-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dismissed-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 11px;
+  border: 1px dashed rgba(255, 236, 214, 0.25);
+  border-radius: 8px;
+  background: rgba(255, 236, 214, 0.08);
+  color: rgba(255, 236, 214, 0.65);
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dismissed-bar:hover {
+  background: rgba(255, 236, 214, 0.12);
+  color: rgba(255, 236, 214, 0.85);
+}
+
+.dismissed-bar strong {
+  color: rgba(255, 236, 214, 0.9);
+  font-weight: 600;
+}
+
+.dismissed-action {
+  flex: 0 0 auto;
+  font-weight: 600;
+  color: #f0a486;
+}
+
+.dismissed-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.dismissed-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: rgba(255, 236, 214, 0.08);
+  font-size: 10.5px;
+  color: rgba(255, 236, 214, 0.75);
+}
+
+.dismissed-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dismissed-restore {
+  flex: 0 0 auto;
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 600;
+  color: #f0a486;
+  cursor: pointer;
+}
+
+.dismissed-restore:hover {
+  text-decoration: underline;
+}

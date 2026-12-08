@@ -10,6 +10,7 @@ import path from 'node:path'
 const require = createRequire(import.meta.url)
 const store = require('../electron/notes-store.js')
 const { reminderAge, sortReminders } = await import('../src/lib/reminders.mjs')
+const { withoutDismissed, dismissedCount } = await import('../src/lib/dismissals.mjs')
 
 let failures = 0
 const check = (condition, message) => {
@@ -98,6 +99,44 @@ console.log('\n4. Reminder presentation:')
   check(
     sorted.map((entry) => entry.id).join(',') === 'open-new,open-old,done-new',
     'open first, newest first, done last',
+  )
+}
+
+console.log('\n5. Dismissed emails:')
+{
+  let state = store.dismissItem(dir, { id: 'g1', title: 'Winter Social', source: 'gmail' })
+  check(state.dismissed.length === 1, 'an email can be hidden')
+  check(state.dismissed[0].title === 'Winter Social', 'its title is kept for the restore list')
+
+  state = store.dismissItem(dir, { id: 'g1', title: 'Winter Social', source: 'gmail' })
+  check(state.dismissed.length === 1, 'hiding twice does not duplicate it')
+
+  state = store.dismissItem(dir, { id: '', title: 'no id' })
+  check(state.dismissed.length === 1, 'an item with no id is ignored')
+
+  state = store.restoreItem(dir, 'g1')
+  check(state.dismissed.length === 0, 'restore removes it')
+  check(store.restoreItem(dir, 'g1').dismissed.length === 0, 'restoring twice is safe')
+}
+
+console.log('\n6. Filtering uses the same ids:')
+{
+  const items = [
+    { id: 'a', label: 'urgent' },
+    { id: 'b', label: 'needs attention' },
+    { id: 'c', label: 'urgent' },
+  ]
+  const hidden = [{ id: 'a' }, { id: 'nope' }]
+
+  check(
+    withoutDismissed(items, hidden).map((item) => item.id).join(',') === 'b,c',
+    'hidden items are removed, order kept',
+  )
+  check(withoutDismissed(items, []).length === 3, 'no dismissals changes nothing')
+  check(dismissedCount(items, hidden) === 1, 'counts only ids that are present')
+  check(
+    withoutDismissed(items, hidden).filter((item) => item.label === 'urgent').length === 1,
+    'a dismissed urgent item can no longer inflate the weather count',
   )
 }
 
