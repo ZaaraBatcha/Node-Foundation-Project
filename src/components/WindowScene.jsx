@@ -265,7 +265,7 @@ function Sky({ time, weather }) {
   const nearClouds = palette.cloudCount === 1 ? near.slice(0, 1) : near
 
   return (
-    <svg viewBox="0 0 336 124" preserveAspectRatio="none" role="presentation">
+    <svg viewBox="0 0 336 117" preserveAspectRatio="none" role="presentation">
       <defs>
         <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
           {palette.stops.map(([offset, color]) => (
@@ -387,9 +387,10 @@ const PLANT_GAP = 0
 const BIRD_BODY_WIDTH = BIRD_WIDTH - 4
 
 /** The bird on the sill: round chick, cream belly, tiny flipper wings. */
-function Bird({ left, picked, jumping, walking, onPick }) {
+function Bird({ left, picked, jumping, walking, onPick, birdRef }) {
   return (
     <svg
+      ref={birdRef}
       className={[
         'scene-bird',
         picked ? 'scene-bird-picked' : '',
@@ -428,9 +429,9 @@ function Bird({ left, picked, jumping, walking, onPick }) {
 }
 
 /** The plant on the right of the sill: three big leaves, woven terracotta pot. */
-function Plant() {
+function Plant({ plantRef }) {
   return (
-    <svg className="scene-plant" viewBox="0 0 30 34" aria-hidden="true">
+    <svg ref={plantRef} className="scene-plant" viewBox="0 0 30 34" aria-hidden="true">
       <path d="M15 22.6C10 20.6 6 15.6 5 9.6 10 10.6 14 15.6 15 22.6z" fill="#2f7d4f" />
       <path d="M15 22.6C20 20.6 24 15.6 25 9.6 20 10.6 16 15.6 15 22.6z" fill="#2f7d4f" />
       <path d="M15 22.6C12 14.6 12 6.6 15 1.6 18 6.6 18 14.6 15 22.6z" fill="#52b070" />
@@ -455,8 +456,10 @@ function Plant() {
  * @param {'dawn'|'day'|'evening'|'night'} [props.time] pin the sky to one bucket instead
  *   of following the clock — handy for checking a state that the current hour hides.
  */
-export default function WindowScene({ weather = 'clear', time: fixedTime = null }) {
+export default function WindowScene({ weather = 'clear', time: fixedTime = null, expanded = false }) {
   const sceneRef = useRef(null)
+  const birdRef = useRef(null)
+  const plantRef = useRef(null)
   const [time, setTime] = useState(() => fixedTime ?? timeOfDay())
   const [picked, setPicked] = useState(false)
   const [left, setLeft] = useState(14)
@@ -472,10 +475,14 @@ export default function WindowScene({ weather = 'clear', time: fixedTime = null 
     return () => window.clearInterval(id)
   }, [fixedTime])
 
+  // Measured, not assumed: the bird is wider in the expanded window, and the walk
+  // must stop at the plant in both sizes.
   const maxLeft = useCallback(() => {
     const width = sceneRef.current?.offsetWidth ?? 336
-    const plantEdge = width - PLANT_RIGHT - PLANT_WIDTH + PLANT_PADDING - PLANT_GAP
-    return Math.max(EDGE, Math.min(width - BIRD_WIDTH - EDGE, plantEdge - BIRD_BODY_WIDTH))
+    const birdWidth = birdRef.current?.offsetWidth ?? BIRD_WIDTH
+    const plantWidth = plantRef.current?.offsetWidth ?? PLANT_WIDTH
+    const plantEdge = width - PLANT_RIGHT - plantWidth + PLANT_PADDING - PLANT_GAP
+    return Math.max(EDGE, Math.min(width - birdWidth - EDGE, plantEdge - birdWidth))
   }, [])
 
   const jump = useCallback(() => {
@@ -551,7 +558,11 @@ export default function WindowScene({ weather = 'clear', time: fixedTime = null 
   }, [picked, maxLeft])
 
   return (
-    <div className="scene" aria-hidden={!picked} ref={sceneRef}>
+    <div
+      className={expanded ? 'scene scene-expanded' : 'scene'}
+      aria-hidden={!picked}
+      ref={sceneRef}
+    >
       <div className="scene-glass">
         <Sky time={time} weather={weather} />
       </div>
@@ -560,13 +571,14 @@ export default function WindowScene({ weather = 'clear', time: fixedTime = null 
         <div className="scene-sill-lip" />
         <div className="scene-sill-drip" />
       </div>
-      <Plant />
+      <Plant plantRef={plantRef} />
       <Bird
         left={left}
         picked={picked}
         jumping={jumping}
         walking={walking}
         onPick={() => setPicked((value) => !value)}
+        birdRef={birdRef}
       />
     </div>
   )

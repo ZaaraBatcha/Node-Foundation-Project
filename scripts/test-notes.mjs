@@ -1,0 +1,106 @@
+// Tests for the local notes/reminders store and the presentation helpers.
+//
+//   npm run test:notes
+//
+import { createRequire } from 'node:module'
+import { mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+
+const require = createRequire(import.meta.url)
+const store = require('../electron/notes-store.js')
+const { reminderAge, sortReminders } = await import('../src/lib/reminders.mjs')
+
+let failures = 0
+const check = (condition, message) => {
+  if (condition) console.log(`  ✓ ${message}`)
+  else {
+    console.error(`  ✗ ${message}`)
+    failures += 1
+  }
+}
+
+const dir = mkdtempSync(path.join(os.tmpdir(), 'briefing-notes-'))
+
+console.log('1. Empty and corrupt files:')
+{
+  const fresh = store.readState(dir)
+  check(Object.keys(fresh.itemNotes).length === 0, 'no notes by default')
+  check(Array.isArray(fresh.reminders) && fresh.reminders.length === 0, 'no reminders by default')
+
+  writeFileSync(path.join(dir, store.FILE_NAME), '{ not json')
+  const broken = store.readState(dir)
+  check(broken.reminders.length === 0, 'a corrupt file is ignored, not thrown')
+
+  writeFileSync(path.join(dir, store.FILE_NAME), JSON.stringify({ version: 99, reminders: [{}] }))
+  const oldVersion = store.readState(dir)
+  check(oldVersion.version === store.VERSION, 'an older/newer version starts from empty')
+}
+
+console.log('\n2. Notes on items:')
+{
+  let state = store.saveNote(dir, 'item-1', '  Ask about the extension  ')
+  check(state.itemNotes['item-1']?.text === 'Ask about the extension', 'the note is stored, trimmed')
+  check(Boolean(state.itemNotes['item-1']?.updatedAt), 'it records when the note changed')
+
+  state = store.saveNote(dir, 'item-1', 'Rewritten')
+  check(state.itemNotes['item-1']?.text === 'Rewritten', 'saving again replaces the note')
+
+  state = store.saveNote(dir, 'item-1', '   ')
+  check(!state.itemNotes['item-1'], 'an empty note deletes it')
+
+  state = store.saveNote(dir, 'item-2', 'x'.repeat(900))
+  check(state.itemNotes['item-2'].text.length === store.MAX_NOTE_LENGTH, 'long notes are capped')
+
+  const guarded = store.saveNote(dir, '', 'orphan')
+  check(Object.keys(guarded.itemNotes).length === 1, 'a note with no item id is ignored')
+}
+
+console.log('\n3. Reminders:')
+{
+  let state = store.addReminder(dir, '  Call mum  ')
+  check(state.reminders[0]?.text === 'Call mum', 'reminder added, trimmed')
+  check(state.reminders[0]?.done === false, 'new reminders are open')
+
+  const before = state.reminders.length
+  state = store.addReminder(dir, '   ')
+  check(state.reminders.length === before, 'empty reminders are ignored')
+
+  state = store.addReminder(dir, 'Print the report')
+  check(state.reminders[0].text === 'Print the report', 'newest first')
+
+  const id = state.reminders[0].id
+  state = store.toggleReminder(dir, id)
+  check(state.reminders.find((entry) => entry.id === id)?.done === true, 'toggle marks done')
+  state = store.toggleReminder(dir, id)
+  check(state.reminders.find((entry) => entry.id === id)?.done === false, 'toggle works both ways')
+
+  const count = state.reminders.length
+  state = store.removeReminder(dir, id)
+  check(state.reminders.length === count - 1, 'delete removes it')
+  check(store.removeReminder(dir, 'nope').reminders.length === count - 1, 'deleting an unknown id is safe')
+}
+
+console.log('\n4. Reminder presentation:')
+{
+  const now = new Date(2026, 11, 8, 9, 0, 0)
+  check(reminderAge(new Date(2026, 11, 8, 7, 0).toISOString(), now) === 'today', 'same day → today')
+  check(reminderAge(new Date(2026, 11, 7, 23, 55).toISOString(), now) === 'yesterday', 'yesterday by calendar day')
+  check(reminderAge(new Date(2026, 11, 4).toISOString(), now) === '4 days ago', 'counts days')
+  check(reminderAge(new Date(2026, 10, 24).toISOString(), now) === '2 weeks ago', 'counts weeks')
+  check(reminderAge('nonsense', now) === '', 'an unreadable date renders nothing')
+
+  const sorted = sortReminders([
+    { id: 'done-new', done: true, createdAt: '2026-12-08T10:00:00.000Z' },
+    { id: 'open-old', done: false, createdAt: '2026-12-01T10:00:00.000Z' },
+    { id: 'open-new', done: false, createdAt: '2026-12-07T10:00:00.000Z' },
+  ])
+  check(
+    sorted.map((entry) => entry.id).join(',') === 'open-new,open-old,done-new',
+    'open first, newest first, done last',
+  )
+}
+
+rmSync(dir, { recursive: true, force: true })
+console.log(failures === 0 ? '\n✓ All notes/reminders checks passed' : `\n✗ ${failures} check(s) failed`)
+process.exit(failures === 0 ? 0 : 1)

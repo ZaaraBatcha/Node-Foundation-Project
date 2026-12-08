@@ -1,7 +1,14 @@
-const { app, BrowserWindow, ipcMain, Menu } = require('electron')
+const { app, BrowserWindow, ipcMain, Menu, screen } = require('electron')
 const path = require('node:path')
 const { loadEnv } = require('./env')
 const { saveCache, readCache } = require('./cache')
+const {
+  readState,
+  saveNote,
+  addReminder,
+  toggleReminder,
+  removeReminder,
+} = require('./notes-store')
 
 // The app's data folder takes its name from here. Without this it is derived from
 // package.json's "name" (node-foundation-project), which does not match the product
@@ -24,7 +31,11 @@ if (envStatus.found && envStatus.applied.length > 0) {
 // relax this so the widget can sit in the background — flip this one flag.
 const ALWAYS_ON_TOP = true
 
+// Compact is the widget; expanded shows the three columns, the tabs and the notes.
+// 700 rather than 740: the scene keeps its 336:124 aspect ratio, and the columns get
+// the rest.
 const WINDOW_SIZE = { width: 360, height: 540 }
+const EXPANDED_SIZE = { width: 760, height: 684 }
 
 let win = null
 
@@ -62,7 +73,44 @@ function buildApplicationMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }
 
+/**
+ * Move the window between the two sizes.
+ *
+ * The animation itself happens in the page: the window is transparent, so the
+ * widget can grow inside it with a CSS transition (smooth, no window-server
+ * stutter) while the bounds are changed once. Electron's native
+ * `setBounds(bounds, true)` is a no-op for this window, verified on this build.
+ *
+ * The target is centred on the current window, so the widget appears to expand
+ * diagonally in both directions.
+ */
+function resizeWindow(size) {
+  if (!win) return
+
+  const from = win.getBounds()
+  const display = screen.getDisplayMatching(from)
+  const area = display.workArea
+
+  const centreX = from.x + from.width / 2
+  const centreY = from.y + from.height / 2
+
+  const target = {
+    x: Math.round(
+      Math.min(Math.max(centreX - size.width / 2, area.x), area.x + area.width - size.width),
+    ),
+    y: Math.round(
+      Math.min(Math.max(centreY - size.height / 2, area.y), area.y + area.height - size.height),
+    ),
+    width: size.width,
+    height: size.height,
+  }
+
+  win.setBounds(target)
+  console.log(`[window] ${target.width}×${target.height} at ${target.x},${target.y}`)
+}
+
 function createWindow() {
+  // Always compact at launch: the expanded window is something you ask for.
   win = new BrowserWindow({
     width: WINDOW_SIZE.width,
     height: WINDOW_SIZE.height,
@@ -87,6 +135,10 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      // A widget gets occluded (another Space, a full-screen app). Chromium then
+      // throttles timers to 1s, which stalls the expand animation half-way and makes
+      // the 60s sky tick late. Nothing here is expensive enough to need throttling.
+      backgroundThrottling: false,
     },
   })
 
@@ -118,6 +170,32 @@ function createWindow() {
 ipcMain.on('window:close', () => {
   win?.close()
 })
+
+// --- IPC: window size ----------------------------------------------------
+// The page asks; the main process owns the window. Persisting the choice means the
+// widget opens the same size it was left.
+
+ipcMain.handle('window:expand', (_event, expanded) => {
+  const next = Boolean(expanded)
+  resizeWindow(next ? EXPANDED_SIZE : WINDOW_SIZE)
+  return next
+})
+
+// --- IPC: notes and reminders -------------------------------------------
+// Local-only data. Each handler returns the whole state, so the page never has to
+// reconstruct it and cannot drift from what is on disk.
+
+const dataDir = () => app.getPath('userData')
+
+ipcMain.handle('notes:get', () => readState(dataDir()))
+
+ipcMain.handle('notes:save', (_event, itemId, text) => saveNote(dataDir(), itemId, text))
+
+ipcMain.handle('reminders:add', (_event, text) => addReminder(dataDir(), text))
+
+ipcMain.handle('reminders:toggle', (_event, id) => toggleReminder(dataDir(), id))
+
+ipcMain.handle('reminders:remove', (_event, id) => removeReminder(dataDir(), id))
 
 // --- IPC: tasks ----------------------------------------------------------
 // The page asks for the list; the main process owns the Notion token and the

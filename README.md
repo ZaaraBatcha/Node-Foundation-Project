@@ -14,6 +14,23 @@ npm run dev      # live reload while working on the UI
 `.env` is required (see `.env.example`): a Notion token + database ID, a Gemini key,
 and the Google OAuth client for Gmail.
 
+## Expanded view and notes
+
+The window has two sizes. The chevron in the title bar (or `⌘E`) expands it to 760×684: the
+list becomes three columns — urgent, needs attention, handled — and a **Reminders** tab appears
+beside **Tasks**. It always opens compact; expanding is a deliberate action.
+
+Clicking any row opens a popup with the item's label, reason, when, module and status, plus a note
+field. The whole widget stays read-only against Notion and Gmail; notes and reminders are stored
+on this Mac only:
+
+```
+~/Library/Application Support/Briefing/briefing-notes.json
+```
+
+Reminders are free-standing (`＋ Add reminder`): add, mark done, delete. Notes are attached to an
+item id, so they follow the task across refreshes. Deleting the file resets both.
+
 ## Start at login
 
 The widget can start automatically when you sign in.
