@@ -6,6 +6,7 @@
 const { GoogleGenAI, Type } = require('@google/genai')
 const { GMAIL_AGENT_PROMPT } = require('./gmail/prompt')
 const { withRetry } = require('./retry')
+const { REQUEST_TIMEOUT_MS } = require('./limits')
 
 // Must stay in step with agents/notion.js: same model, same availability.
 const DEFAULT_MODEL = 'gemini-3.5-flash-lite'
@@ -70,7 +71,7 @@ async function extractGmailItems(emails, options = {}) {
   }
 
   const model = options.model ?? process.env.GEMINI_MODEL ?? DEFAULT_MODEL
-  const ai = new GoogleGenAI({ apiKey })
+  const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: REQUEST_TIMEOUT_MS } })
 
   let response
   try {

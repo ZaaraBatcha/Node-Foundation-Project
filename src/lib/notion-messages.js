@@ -35,6 +35,8 @@ const MESSAGES = {
   },
   // Neither source is to blame, so this wording is shared by both.
   ai_busy: { text: 'Couldn\'t reach the AI service — try again shortly.' },
+  // A source missed the refresh budget. Not an auth problem, not the user's fault.
+  timeout: { text: 'One source took too long to answer.', withLastList: true },
   empty: { text: 'No tasks found.' },
 }
 
@@ -46,6 +48,10 @@ const MESSAGES = {
 export function messageFor(kind, hasList = false, source = 'notion') {
   if (kind === 'empty') return MESSAGES.empty.text
   if (kind === 'ai_busy') return MESSAGES.ai_busy.text
+  if (kind === 'timeout') {
+    const { text, withLastList } = MESSAGES.timeout
+    return withLastList && hasList ? `${text} Showing your last list.` : text
+  }
 
   const table = MESSAGES[source] ?? MESSAGES.notion
   const message = table[kind] ?? table.unknown

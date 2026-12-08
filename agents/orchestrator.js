@@ -8,6 +8,8 @@ const { ORCHESTRATOR_PROMPT } = require('./orchestrator/prompt')
 const { RESPONSE_SCHEMA } = require('./orchestrator/schema')
 const { parseLabelResponse, validateLabels, applyLabels, OrchestratorError } = require('./orchestrator/validate')
 const { withRetry } = require('./retry')
+const { withDeadline } = require('./deadline')
+const { REQUEST_TIMEOUT_MS, MIN_MODEL_TIME_MS } = require('./limits')
 const { applyRules } = require('./orchestrator/rules')
 const { localISODate, daysBetween, whenOf, computeWorkload } = require('./orchestrator/dates')
 
@@ -39,7 +41,8 @@ function buildInput(items, today = localISODate()) {
  * rejects — invented ids, unknown labels, missing rows — is treated as a failure.
  *
  * @param {Array<object>} items merged items from both sources
- * @param {{ apiKey?: string, model?: string, today?: string, noFallback?: boolean }} [options]
+ * @param {{ apiKey?: string, model?: string, today?: string, noFallback?: boolean, timeoutMs?: number }} [options]
+ *   `timeoutMs` is the time left in the refresh budget; it caps the request and disables retries.
  *   `noFallback` makes the model's own output measurable (used by the scorer).
  * @returns {Promise<{items: Array<object>, used: 'model'|'rules'}>}
  */
@@ -47,17 +50,27 @@ async function labelItems(items, options = {}) {
   if (!Array.isArray(items)) throw new OrchestratorError('labelItems: items must be an array')
   if (items.length === 0) return { items: [], used: 'model' }
 
+  const input = buildInput(items, options.today)
+
+  // The refresh has a budget. If the sources used most of it, waiting on the model
+  // would blow the budget for a result the rules can give immediately.
+  if (options.timeoutMs !== undefined && options.timeoutMs < MIN_MODEL_TIME_MS) {
+    console.warn('[orchestrator] No time left for the model — using fixed rules')
+    return { ...applyRules(items, input.today), used: 'rules' }
+  }
+
   const apiKey = options.apiKey ?? process.env.GEMINI_API_KEY
   if (!apiKey) throw new OrchestratorError('Missing GEMINI_API_KEY — add it to .env (see .env.example)')
 
   const model = options.model ?? process.env.GEMINI_MODEL ?? DEFAULT_MODEL
-  const input = buildInput(items, options.today)
 
-  const ai = new GoogleGenAI({ apiKey })
+  // The API refuses a client deadline under 10s, so the client always asks for 10s.
+  // The refresh budget is enforced by withDeadline below, which can give up sooner.
+  const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: REQUEST_TIMEOUT_MS } })
 
   let response
   try {
-    response = await withRetry(
+    const request = withRetry(
       () =>
         ai.models.generateContent({
           model,
@@ -70,10 +83,18 @@ async function labelItems(items, options = {}) {
           },
         }),
       {
+        // With a deadline there is no room for a second attempt: falling back to the
+        // rules is faster and just as accurate.
+        delays: options.timeoutMs === undefined ? undefined : [],
         onRetry: (attempt, error) =>
           console.warn(`[orchestrator] Gemini unavailable (attempt ${attempt}), retrying: ${String(error.message).slice(0, 70)}`),
       },
     )
+
+    response =
+      options.timeoutMs === undefined
+        ? await request
+        : await withDeadline(request, options.timeoutMs, 'Labelling')
   } catch (error) {
     if (options.noFallback) {
       throw new OrchestratorError(`Gemini request failed: ${error?.message ?? error}`, { cause: error })
