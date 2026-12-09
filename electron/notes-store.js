@@ -8,7 +8,8 @@
 //     "version": 1,
 //     "itemNotes": { "<item id>": { "text": "...", "updatedAt": "..." } },
 //     "reminders": [ { "id", "text", "createdAt", "done" } ],
-//     "dismissed": [ { "id", "title", "source", "hiddenAt" } ]
+//     "dismissed": [ { "id", "title", "source", "hiddenAt" } ],
+//     "purged": [ { "id", "title", "source", "purgedAt" } ]
 //   }
 //
 const fs = require('node:fs')
@@ -25,7 +26,7 @@ const MAX_REMINDERS = 100
 
 const fileFor = (dir) => path.join(dir, FILE_NAME)
 
-const emptyState = () => ({ version: VERSION, itemNotes: {}, reminders: [], dismissed: [] })
+const emptyState = () => ({ version: VERSION, itemNotes: {}, reminders: [], dismissed: [], purged: [] })
 
 function isReminder(value) {
   return (
@@ -69,6 +70,9 @@ function readState(dir) {
         ? parsed.dismissed.filter(
             (entry) => entry && typeof entry.id === 'string' && entry.id !== '',
           )
+        : [],
+      purged: Array.isArray(parsed.purged)
+        ? parsed.purged.filter((entry) => entry && typeof entry.id === 'string' && entry.id !== '')
         : [],
     }
   } catch {
@@ -175,6 +179,32 @@ function dismissItem(dir, item) {
   return state
 }
 
+/**
+ * Remove a deleted item for good. The id goes on a purge list that is filtered out
+ * *before* the list is built, so a refresh that still returns the task cannot bring
+ * it back. This is the only irreversible action in the widget.
+ */
+function purgeItem(dir, id) {
+  const state = readState(dir)
+  if (typeof id !== 'string' || id === '') return state
+
+  const entry = state.dismissed.find((item) => item.id === id)
+  state.dismissed = state.dismissed.filter((item) => item.id !== id)
+
+  if (!state.purged.some((item) => item.id === id)) {
+    state.purged.unshift({
+      id,
+      title: entry?.title ?? '',
+      source: entry?.source ?? '',
+      purgedAt: new Date().toISOString(),
+    })
+    state.purged = state.purged.slice(0, MAX_DISMISSED)
+  }
+
+  writeState(dir, state)
+  return state
+}
+
 function restoreItem(dir, id) {
   const state = readState(dir)
   const next = state.dismissed.filter((entry) => entry.id !== id)
@@ -194,6 +224,7 @@ module.exports = {
   removeReminder,
   dismissItem,
   restoreItem,
+  purgeItem,
   emptyState,
   MAX_NOTE_LENGTH,
   MAX_REMINDER_LENGTH,

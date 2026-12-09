@@ -25,4 +25,5 @@ contextBridge.exposeInMainWorld('widget', {
   // Emails that are not tasks can be hidden from the briefing; restorable.
   dismissItem: (item) => ipcRenderer.invoke('items:dismiss', item),
   restoreItem: (id) => ipcRenderer.invoke('items:restore', id),
+  purgeItem: (id) => ipcRenderer.invoke('items:purge', id),
 })

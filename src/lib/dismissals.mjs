@@ -19,3 +19,27 @@ export function dismissedCount(items = [], dismissed = []) {
   const hidden = new Set(dismissed.map((entry) => entry.id))
   return items.filter((item) => hidden.has(item.id)).length
 }
+
+/**
+ * Deleted items re-enter the list as handled rows. The title and source are stored
+ * with the dismissal precisely so these rows can be drawn (and restored) without the
+ * original item still existing anywhere.
+ *
+ * @param {Array<{id: string, title?: string, source?: string}>} dismissed
+ * @returns {Array<object>} items shaped like any other row
+ */
+export function asHandledRows(dismissed = []) {
+  return dismissed.map((entry) => ({
+    id: entry.id,
+    title: entry.title || 'Untitled',
+    source: entry.source || 'gmail',
+    label: 'handled',
+    reason: 'Deleted from briefing.',
+    deleted: true,
+    due: '',
+    start: '',
+    end: '',
+    status: 'done',
+    module: '',
+  }))
+}
