@@ -16,7 +16,11 @@ and the Google OAuth client for Gmail.
 
 ## Expanded view and notes
 
-The window has two sizes. The chevron in the title bar (or `⌘E`) expands it to 760×684: the
+The window has three sizes. The chevron in the title bar (or `⌘E`) toggles default (360×540) ↔
+expanded (760×684); the chick button beside it (or `⌘M`) shrinks to chick view (96×96). The chick
+view is just the chick on the same walnut and frame: click him to hop and open the default view.
+
+In the expanded size the
 list becomes three columns — urgent, needs attention, handled — and a **Reminders** tab appears
 beside **Tasks**. It always opens compact; expanding is a deliberate action.
 

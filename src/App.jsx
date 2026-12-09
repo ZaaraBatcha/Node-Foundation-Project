@@ -10,17 +10,14 @@ import WindowScene, { weatherFor } from './components/WindowScene.jsx'
 import ExpandedTasks from './components/ExpandedTasks.jsx'
 import ReminderList from './components/ReminderList.jsx'
 import Popup from './components/Popup.jsx'
+import Chick from './components/Chick.jsx'
+import ChickIcon from './components/ChickIcon.jsx'
+import { SIZES, toggleSize } from './lib/views.mjs'
 import { withoutDismissed, asHandledRows } from './lib/dismissals.mjs'
 
 // Gmail is a filtered feed, not a task list. Without a cap it can crowd out the
 // things the user actually wrote down.
 const GMAIL_LIMIT = 5
-
-// Keep in sync with WINDOW_SIZE / EXPANDED_SIZE in electron/main.js. The page needs
-// both sizes because it animates the widget between them inside the (transparent)
-// window.
-const COMPACT_SIZE = { width: 360, height: 540 }
-const EXPANDED_SIZE = { width: 760, height: 684 }
 
 function formatTime(date) {
   return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -35,9 +32,10 @@ export default function App() {
   // moves says "still working" without promising a duration.
   const [busySeconds, setBusySeconds] = useState(0)
 
-  // Expanded window: three columns and the Reminders tab. The window size itself is
-  // owned by the main process; this mirrors it for layout.
-  const [expanded, setExpanded] = useState(false)
+  // compact · expanded · chick. The window size is owned by the main process; this
+  // mirrors it for layout.
+  const [view, setView] = useState('compact')
+  const [chickJump, setChickJump] = useState(false)
   const [tab, setTab] = useState('tasks')
 
   // Local-only data: notes attached to items, and free-standing reminders.
@@ -52,6 +50,10 @@ export default function App() {
   // True while the window is being resized: decorative animation is paused so the
   // frames go to layout instead of drifting clouds.
   const [resizing, setResizing] = useState(false)
+
+  // True while shrinking to the chick view: the contents fade out first, so the
+  // widget folds away as a plain wooden square instead of showing a crushed list.
+  const [folding, setFolding] = useState(false)
 
   // { width, height } while the widget is growing/shrinking; null at rest.
   const [zoom, setZoom] = useState(null)
@@ -192,67 +194,95 @@ export default function App() {
   // and 40ms is enough for the browser to paint a style change.
   const nextFrame = () => new Promise((resolve) => setTimeout(resolve, 40))
 
-  const toggleExpanded = useCallback(async () => {
-    // One animation at a time: a second click mid-flight would fight the first.
-    if (animating.current) return
-    animating.current = true
+  const changeView = useCallback(
+    async (target) => {
+      // One animation at a time: a second click mid-flight would fight the first.
+      if (animating.current || target === view) return
+      animating.current = true
 
-    const bridge = window.widget?.setExpanded
+      const bridge = window.widget?.setView
+      setPopup(null)
 
-    // Browser preview / no bridge: just switch layouts.
-    if (!bridge) {
-      setExpanded((current) => !current)
-      animating.current = false
-      return
-    }
-
-    setResizing(true)
-
-    try {
-      if (!expanded) {
-        // Pin the widget centred at its current pixel size *without* a transition,
-        // then enable transitions on the next frame. The pixel size has to land
-        // before the window grows: otherwise the transition records a percentage
-        // start value, which re-resolves and animates the wrong way.
-        flushSync(() => setZoom({ ...COMPACT_SIZE, animate: false }))
-        await nextFrame()
-        flushSync(() => setZoom({ ...COMPACT_SIZE, animate: true }))
-        await nextFrame()
-
-        await bridge(true)
-        await nextFrame()
-
-        // Grow from a known 360×540, switching layout in the same paint.
-        flushSync(() => {
-          setExpanded(true)
-          setZoom({ ...EXPANDED_SIZE, animate: true })
-        })
-
-        await new Promise((resolve) => setTimeout(resolve, 380))
-      } else {
-        // Shrink first; the window follows once the widget is small again.
-        flushSync(() => setZoom({ ...EXPANDED_SIZE, animate: false }))
-        await nextFrame()
-        flushSync(() => setZoom({ ...EXPANDED_SIZE, animate: true }))
-        await nextFrame()
-
-        flushSync(() => setZoom({ ...COMPACT_SIZE, animate: true }))
-        await new Promise((resolve) => setTimeout(resolve, 380))
-
-        // Commit the compact layout before the window shrinks, or the three-column
-        // layout is briefly drawn inside the small window.
-        flushSync(() => setExpanded(false))
-        await bridge(false)
+      // Browser preview / no bridge: just switch layouts.
+      if (!bridge) {
+        setView(target)
+        animating.current = false
+        return
       }
-    } catch (error) {
-      console.warn('Could not resize the window:', error)
-      setExpanded(!expanded)
-    } finally {
-      setZoom(null)
-      setResizing(false)
-      animating.current = false
-    }
-  }, [expanded])
+
+      setResizing(true)
+      const from = SIZES[view]
+      const to = SIZES[target]
+      const growing = to.width > from.width
+
+      try {
+        // Pin the current pixel size with transitions off, then enable them. A
+        // percentage height would re-resolve when the window changes.
+        flushSync(() => setZoom({ ...from, animate: false }))
+        await nextFrame()
+        flushSync(() => setZoom({ ...from, animate: true }))
+        await nextFrame()
+
+        if (growing) {
+          // Coming out of the chick: keep the contents hidden while the box grows,
+          // then fade them in — the reverse of the fold.
+          if (view === 'chick') flushSync(() => setFolding(true))
+
+          await bridge(target)
+          await nextFrame()
+
+          flushSync(() => {
+            setView(target)
+            setZoom({ ...to, animate: true })
+          })
+          await new Promise((resolve) => setTimeout(resolve, 380))
+        } else {
+          // Shrinking to the chick: fade the contents out first. Without this, the
+          // compact scene is crushed to 96px and its 50px chick fills the box —
+          // the "chick somewhere on the screen" glitch.
+          if (target === 'chick') {
+            flushSync(() => setFolding(true))
+            await new Promise((resolve) => setTimeout(resolve, 150))
+          }
+
+          flushSync(() => setZoom({ ...to, animate: true }))
+          await new Promise((resolve) => setTimeout(resolve, 380))
+
+          flushSync(() => setView(target))
+          await bridge(target)
+        }
+      } catch (error) {
+        console.warn('Could not resize the window:', error)
+        setView(view)
+      } finally {
+        setZoom(null)
+        setResizing(false)
+        setFolding(false)
+        animating.current = false
+      }
+    },
+    [view],
+  )
+
+  // The chevron is a plain toggle; the chick button is the way down to 96px.
+  const toggleExpanded = useCallback(() => {
+    changeView(toggleSize(view))
+  }, [changeView, view])
+
+  const goToChick = useCallback(() => {
+    changeView('chick')
+  }, [changeView])
+
+  // From chick view: hop first, then open. The hop is the acknowledgement.
+  const openFromChick = useCallback(() => {
+    if (chickJump) return
+
+    setChickJump(true)
+    window.setTimeout(() => {
+      setChickJump(false)
+      changeView('compact')
+    }, 420)
+  }, [chickJump, changeView])
 
   // ⌘E asks the main process to resize; Esc closes whatever popup is open.
   useEffect(() => {
@@ -260,6 +290,9 @@ export default function App() {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'e') {
         event.preventDefault()
         toggleExpanded()
+      } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'm') {
+        event.preventDefault()
+        goToChick()
       } else if (event.key === 'Escape') {
         setPopup(null)
       }
@@ -267,7 +300,7 @@ export default function App() {
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [toggleExpanded])
+  }, [toggleExpanded, goToChick])
 
   const saveItemNote = useCallback(
     async (text) => {
@@ -426,23 +459,55 @@ export default function App() {
 
   return (
     <div
-      className={`widget${expanded ? ' expanded' : ''}${resizing ? ' resizing' : ''}${
+      className={`widget${view === 'expanded' ? ' expanded' : ''}${
+        view === 'chick' ? ' chick' : ''
+      }${resizing ? ' resizing' : ''}${folding ? ' folding' : ''}${
         zoom ? (zoom.animate ? ' zooming' : ' zoom-prep') : ''
       }`}
       style={zoom ? { width: `${zoom.width}px`, height: `${zoom.height}px` } : undefined}
     >
+      {view === 'chick' ? (
+        // Only the chick, on the same walnut and frame. The wood around him is the
+        // drag handle; clicking him hops once, then opens the default view.
+        //
+        // The frame is an outer layer with the wood nested inside, so the wood's
+        // corner radius can match the shell's (a 7px border would make it 13 − 7).
+        <div className="chick-shell">
+          <div className="chick-wood">
+            <button
+              type="button"
+              className={`chick-open${chickJump ? ' chick-jump' : ''}`}
+              onClick={openFromChick}
+              aria-label="Open the briefing"
+              title="Open the briefing"
+            >
+              <Chick className="chick-graphic" />
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
       {/* Frameless window: this strip is the drag handle */}
       <header className="titlebar">
         <span className="title">Briefing</span>
         <span className="titlebar-actions">
           <button
             type="button"
+            className="chick-toggle"
+            title="Chick view (⌘M)"
+            aria-label="Shrink to the chick view"
+            onClick={goToChick}
+          >
+            <ChickIcon className="chick-toggle-icon" />
+          </button>
+          <button
+            type="button"
             className="expand-toggle"
-            title={expanded ? 'Collapse (⌘E)' : 'Expand (⌘E)'}
-            aria-label={expanded ? 'Collapse' : 'Expand'}
+            title={view === 'compact' ? 'Expand (⌘E)' : 'Back to default (⌘E)'}
+            aria-label={view === 'compact' ? 'Expand' : 'Back to default'}
             onClick={toggleExpanded}
           >
-            {expanded ? '⌄' : '⌃'}
+            {view === 'compact' ? '⌃' : '⌄'}
           </button>
           <button
             type="button"
@@ -456,9 +521,9 @@ export default function App() {
       </header>
 
       <main className="content">
-        <WindowScene weather={weatherFor(liveItems)} expanded={expanded} />
+        <WindowScene weather={weatherFor(liveItems)} expanded={view === 'expanded'} />
 
-        {expanded ? (
+        {view === 'expanded' ? (
           <>
             <div className="tabs" role="tablist">
               <button
@@ -557,14 +622,16 @@ export default function App() {
             : 'Refresh'}
         </button>
 
-        {expanded ? (
+        {view === 'expanded' ? (
           <span className="footer-time">
             {updatedAt ? `Updated ${formatTime(updatedAt)}` : 'Not updated yet'}
           </span>
         ) : null}
       </footer>
+        </>
+      )}
 
-      {popup ? (
+      {popup && view !== 'chick' ? (
         <Popup
           key={popup.kind === 'note' ? popup.item.id : 'new-reminder'}
           item={popup.kind === 'note' ? popup.item : null}

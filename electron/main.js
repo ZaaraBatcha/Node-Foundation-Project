@@ -39,6 +39,14 @@ const ALWAYS_ON_TOP = true
 // the rest.
 const WINDOW_SIZE = { width: 360, height: 540 }
 const EXPANDED_SIZE = { width: 760, height: 684 }
+// The chick view: a 96px square, only the chick. Keep in sync with src/lib/views.mjs.
+const CHICK_SIZE = { width: 96, height: 96 }
+
+const SIZES = {
+  compact: WINDOW_SIZE,
+  expanded: EXPANDED_SIZE,
+  chick: CHICK_SIZE,
+}
 
 let win = null
 
@@ -205,9 +213,9 @@ ipcMain.on('window:close', () => {
 // The page asks; the main process owns the window. Persisting the choice means the
 // widget opens the same size it was left.
 
-ipcMain.handle('window:expand', (_event, expanded) => {
-  const next = Boolean(expanded)
-  resizeWindow(next ? EXPANDED_SIZE : WINDOW_SIZE)
+ipcMain.handle('window:view', (_event, view) => {
+  const next = SIZES[view] ? view : 'compact'
+  resizeWindow(SIZES[next])
   return next
 })
 
