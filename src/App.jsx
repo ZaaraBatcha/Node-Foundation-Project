@@ -10,8 +10,7 @@ import WindowScene, { weatherFor } from './components/WindowScene.jsx'
 import ExpandedTasks from './components/ExpandedTasks.jsx'
 import ReminderList from './components/ReminderList.jsx'
 import Popup from './components/Popup.jsx'
-import DismissedList from './components/DismissedList.jsx'
-import { withoutDismissed } from './lib/dismissals.mjs'
+import { withoutDismissed, asHandledRows } from './lib/dismissals.mjs'
 
 // Gmail is a filtered feed, not a task list. Without a cap it can crowd out the
 // things the user actually wrote down.
@@ -45,6 +44,7 @@ export default function App() {
   const [notes, setNotes] = useState({})
   const [reminders, setReminders] = useState([])
   const [dismissed, setDismissed] = useState([])
+  const [purged, setPurged] = useState([])
 
   // { kind: 'note', item } | { kind: 'new-reminder' } | null
   const [popup, setPopup] = useState(null)
@@ -58,7 +58,7 @@ export default function App() {
   const animating = useRef(false)
   // One notice per failing source, so "Notion is down" never hides "Gmail is fine".
   const [notices, setNotices] = useState([])
-  // One bar for everything that is hidden by default: undated rows and finished ones.
+  // One bar for handled rows. Undated rows are not hidden — they sort to the bottom.
   const [showHidden, setShowHidden] = useState(false)
 
   // Rows that just left the visible list animate away instead of vanishing.
@@ -137,10 +137,7 @@ export default function App() {
       // moment to slide away. Triggering on "is it handled?" was too narrow: a row
       // can also leave because it was deleted, dated, or the filter changed — and
       // silently blinking out is the confusing part, not the reason.
-      const stillVisible = merged.filter((item) => {
-        const hiddenUndated = !item.start && !item.due && item.source !== 'notion-page'
-        return !hiddenUndated && item.label !== 'handled'
-      })
+      const stillVisible = merged.filter((item) => item.label !== 'handled')
 
       const before = previousVisible.current
       if (before && before.length > 0) {
@@ -174,6 +171,7 @@ export default function App() {
     setNotes(state.itemNotes ?? {})
     setReminders(state.reminders ?? [])
     setDismissed(state.dismissed ?? [])
+    setPurged(state.purged ?? [])
   }, [])
 
   // Notes and the remembered window size come from the main process on launch.
@@ -323,9 +321,34 @@ export default function App() {
   const restoreItem = useCallback(
     async (id) => {
       applyLocalState(await window.widget?.restoreItem?.(id))
+      setPopup(null)
     },
     [applyLocalState],
   )
+
+  // Delete lives in the popup now: the row's × was too easy to hit, and a deleted
+  // email belongs with handled, not in a list of its own.
+  // Permanent: the id is filtered before the list is built, so a refresh cannot
+  // bring the task back even though the source still contains it.
+  const purgeItem = useCallback(async () => {
+    if (popup?.kind !== 'note') return
+
+    applyLocalState(await window.widget?.purgeItem?.(popup.item.id))
+    setPopup(null)
+  }, [popup, applyLocalState])
+
+  const deleteItem = useCallback(async () => {
+    if (popup?.kind !== 'note') return
+
+    applyLocalState(
+      await window.widget?.dismissItem?.({
+        id: popup.item.id,
+        title: popup.item.title,
+        source: popup.item.source,
+      }),
+    )
+    setPopup(null)
+  }, [popup, applyLocalState])
 
   useEffect(() => {
     // Guard: StrictMode runs effects twice in development, and each run would
@@ -357,9 +380,11 @@ export default function App() {
   const loading = items === null
   const hasList = Boolean(items?.length)
 
-  // Dismissed emails are removed before anything is counted: a hidden "urgent" must
-  // not keep the weather stormy or the tab count inflated.
-  const liveItems = withoutDismissed(items ?? [], dismissed)
+  // Deleted items re-enter as handled rows, so they are visible (greyed, struck) in
+  // the Handled column instead of disappearing. They are removed before anything is
+  // counted, so a deleted "urgent" cannot keep the weather stormy.
+  const hiddenIds = [...dismissed, ...purged]
+  const liveItems = [...withoutDismissed(items ?? [], hiddenIds), ...asHandledRows(dismissed)]
 
   // Count up while a refresh is in flight. Cleared when it ends, so the label is
   // never left showing a stale number.
@@ -377,19 +402,13 @@ export default function App() {
     return () => window.clearInterval(id)
   }, [busy])
 
-  // Quick-capture items are usually undated by nature and are the list the user is
-  // actively working from, so they are never hidden behind the undated toggle.
-  const isUndated = (item) => !item.start && !item.due && item.source !== 'notion-page'
-
-  const undated = liveItems.filter(isUndated)
+  // Only handled rows are hidden behind the bar. Undated rows stay in the list: they
+  // have no date, so they simply sort to the bottom where they belong.
   const handled = liveItems.filter((item) => item.label === 'handled')
 
-  const isHidden = (item) => isUndated(item) || item.label === 'handled'
-
-  const hidden = liveItems.filter(isHidden)
   // The bar divides the two lists: visible rows above it, revealed rows below it.
   // It never moves out from under the visible list.
-  const visible = liveItems.filter((item) => !isHidden(item))
+  const visible = liveItems.filter((item) => item.label !== 'handled')
   // Leaving rows stay in place (sorted with the rest) while they animate out.
   const shown = leaving.length > 0 ? sortItems([...visible, ...leaving]) : visible
 
@@ -480,22 +499,14 @@ export default function App() {
               loading ? (
                 <p className="empty">Loading your tasks…</p>
               ) : (
-                <ExpandedTasks
-                  items={liveItems}
-                  notes={notes}
-                  onOpen={openItem}
-                  onDismiss={dismissItem}
-                />
+                <ExpandedTasks items={liveItems} notes={notes} onOpen={openItem} />
               )
             ) : (
-              <>
-                <ReminderList
-                  reminders={reminders}
-                  onToggle={toggleReminder}
-                  onRemove={removeReminder}
-                />
-                <DismissedList dismissed={dismissed} onRestore={restoreItem} />
-              </>
+              <ReminderList
+                reminders={reminders}
+                onToggle={toggleReminder}
+                onRemove={removeReminder}
+              />
             )}
           </>
         ) : (
@@ -511,15 +522,10 @@ export default function App() {
               {loading ? (
                 <p className="empty">Loading your tasks…</p>
               ) : (
-                <TaskList
-                  items={shown}
-                  notes={notes}
-                  onOpen={openItem}
-                  onDismiss={dismissItem}
-                />
+                <TaskList items={shown} notes={notes} onOpen={openItem} />
               )}
 
-              {!loading && hidden.length > 0 && (
+              {!loading && handled.length > 0 && (
                 <>
                   <button
                     type="button"
@@ -528,20 +534,12 @@ export default function App() {
                   >
                     <span className="hidden-arrow">{showHidden ? '▾' : '▸'}</span>
                     <span className="hidden-label">
-                      {showHidden ? 'Hide' : 'Show'} {hidden.length} hidden
-                    </span>
-                    <span className="hidden-detail">
-                      {undated.length} undated · {handled.length} handled
+                      {showHidden ? 'Hide' : 'Show'} {handled.length} handled
                     </span>
                   </button>
 
                   {showHidden && (
-                    <TaskList
-                      items={hidden}
-                      notes={notes}
-                      onOpen={openItem}
-                      onDismiss={dismissItem}
-                    />
+                    <TaskList items={handled} notes={notes} onOpen={openItem} />
                   )}
                 </>
               )}
@@ -573,6 +571,9 @@ export default function App() {
           initialNote={popup.kind === 'note' ? (notes[popup.item.id]?.text ?? '') : ''}
           onSaveNote={saveItemNote}
           onAddReminder={addReminder}
+          onDelete={deleteItem}
+          onRestore={() => restoreItem(popup.item.id)}
+          onPurge={purgeItem}
           onClose={() => setPopup(null)}
         />
       ) : null}

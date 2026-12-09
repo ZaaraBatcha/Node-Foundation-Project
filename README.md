@@ -28,8 +28,9 @@ on this Mac only:
 ~/Library/Application Support/Briefing/briefing-notes.json
 ```
 
-Reminders are free-standing (`＋ Add reminder`): add, mark done, delete. Emails that are not tasks can be
-hidden with the small `×` on their row; the Reminders tab lists what was hidden and can restore it. Notes are attached to an
+Reminders are free-standing (`＋ Add reminder`): add, mark done, delete. Deleting an item from its popup
+moves it to Handled (greyed and struck through) rather than removing it silently; the same popup offers
+Restore, or Delete permanently, which purges the id so a refresh cannot bring it back. Gmail rows also link out to the message in your browser. Notes are attached to an
 item id, so they follow the task across refreshes. Deleting the file resets both.
 
 ## Start at login

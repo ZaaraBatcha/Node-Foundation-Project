@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Menu, screen } = require('electron')
+const { app, BrowserWindow, ipcMain, Menu, screen, shell } = require('electron')
 const path = require('node:path')
 const { loadEnv } = require('./env')
 const { saveCache, readCache } = require('./cache')
@@ -10,6 +10,7 @@ const {
   removeReminder,
   dismissItem,
   restoreItem,
+  purgeItem,
 } = require('./notes-store')
 
 // The app's data folder takes its name from here. Without this it is derived from
@@ -111,6 +112,21 @@ function resizeWindow(size) {
   console.log(`[window] ${target.width}×${target.height} at ${target.x},${target.y}`)
 }
 
+/**
+ * Open a mail link in the user's browser, never inside the widget. Only Gmail links
+ * are allowed; anything else is ignored rather than handed to the OS.
+ */
+function openExternal(url) {
+  try {
+    const parsed = new URL(url)
+    if (parsed.protocol === 'https:' && parsed.hostname === 'mail.google.com') {
+      shell.openExternal(url)
+    }
+  } catch {
+    // A malformed URL is not worth a dialog; the click simply does nothing.
+  }
+}
+
 function createWindow() {
   // Always compact at launch: the expanded window is something you ask for.
   win = new BrowserWindow({
@@ -149,6 +165,18 @@ function createWindow() {
     win.setAlwaysOnTop(true, 'floating')
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
   }
+
+  // The popup's "Open in Gmail" is a normal anchor with target=_blank. Without this,
+  // Electron would open a second BrowserWindow with the email inside the widget.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    openExternal(url)
+    return { action: 'deny' }
+  })
+
+  win.webContents.on('will-navigate', (event, url) => {
+    event.preventDefault()
+    openExternal(url)
+  })
 
   win.once('ready-to-show', () => win.show())
 
@@ -202,6 +230,8 @@ ipcMain.handle('reminders:remove', (_event, id) => removeReminder(dataDir(), id)
 ipcMain.handle('items:dismiss', (_event, item) => dismissItem(dataDir(), item))
 
 ipcMain.handle('items:restore', (_event, id) => restoreItem(dataDir(), id))
+
+ipcMain.handle('items:purge', (_event, id) => purgeItem(dataDir(), id))
 
 // --- IPC: tasks ----------------------------------------------------------
 // The page asks for the list; the main process owns the Notion token and the

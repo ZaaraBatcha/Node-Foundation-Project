@@ -10,7 +10,7 @@ import path from 'node:path'
 const require = createRequire(import.meta.url)
 const store = require('../electron/notes-store.js')
 const { reminderAge, sortReminders } = await import('../src/lib/reminders.mjs')
-const { withoutDismissed, dismissedCount } = await import('../src/lib/dismissals.mjs')
+const { withoutDismissed, dismissedCount, asHandledRows } = await import('../src/lib/dismissals.mjs')
 
 let failures = 0
 const check = (condition, message) => {
@@ -119,6 +119,24 @@ console.log('\n5. Dismissed emails:')
   check(store.restoreItem(dir, 'g1').dismissed.length === 0, 'restoring twice is safe')
 }
 
+console.log('\n5b. Permanent deletion:')
+{
+  let state = store.dismissItem(dir, { id: 'g2', title: 'Winter Social', source: 'gmail' })
+  check(state.dismissed.length === 1, 'dismissed first')
+
+  state = store.purgeItem(dir, 'g2')
+  check(state.dismissed.length === 0, 'purging removes it from dismissed')
+  check(state.purged.some((entry) => entry.id === 'g2'), 'the id goes on the purge list')
+  check(state.purged[0].title === 'Winter Social', 'title kept for the record')
+
+  state = store.purgeItem(dir, 'g2')
+  check(state.purged.filter((entry) => entry.id === 'g2').length === 1, 'purging twice does not duplicate')
+
+  state = store.purgeItem(dir, '')
+  check(state.purged.length === 1, 'an empty id is ignored')
+  check(store.readState(dir).purged.length === 1, 'it is written to disk')
+}
+
 console.log('\n6. Filtering uses the same ids:')
 {
   const items = [
@@ -138,6 +156,15 @@ console.log('\n6. Filtering uses the same ids:')
     withoutDismissed(items, hidden).filter((item) => item.label === 'urgent').length === 1,
     'a dismissed urgent item can no longer inflate the weather count',
   )
+
+  const rows = asHandledRows([
+    { id: 'g9', title: 'Winter Social', source: 'gmail', hiddenAt: '2026-12-08T17:00:00.000Z' },
+    { id: 'g10', title: '', source: 'notion' },
+  ])
+  check(rows.every((row) => row.label === 'handled'), 'deleted items come back as handled')
+  check(rows.every((row) => row.deleted === true), 'they are marked so the popup can offer Restore')
+  check(rows[0].title === 'Winter Social' && rows[0].source === 'gmail', 'title and source survive')
+  check(rows[1].title === 'Untitled', 'a missing title does not render blank')
 }
 
 rmSync(dir, { recursive: true, force: true })

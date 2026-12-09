@@ -11,9 +11,20 @@ import { formatWhen, sourceLabel } from '../lib/items.js'
  * The textarea is the only editable field in the whole app: the note area is local,
  * and nothing here writes to Notion or Gmail.
  */
-export default function Popup({ item = null, initialNote = '', onSaveNote, onAddReminder, onClose }) {
+export default function Popup({
+  item = null,
+  initialNote = '',
+  onSaveNote,
+  onAddReminder,
+  onDelete,
+  onRestore,
+  onPurge,
+  onClose,
+}) {
   const isReminder = !item
+  const isDeleted = Boolean(item?.deleted)
   const [text, setText] = useState(initialNote)
+  const [confirmPurge, setConfirmPurge] = useState(false)
   const areaRef = useRef(null)
 
   useEffect(() => {
@@ -22,6 +33,17 @@ export default function Popup({ item = null, initialNote = '', onSaveNote, onAdd
     const length = areaRef.current?.value.length ?? 0
     areaRef.current?.setSelectionRange?.(length, length)
   }, [])
+
+  // Permanent deletion asks once more, inline: the second click is the confirmation.
+  const askPurge = () => {
+    if (confirmPurge) {
+      onPurge()
+      return
+    }
+
+    setConfirmPurge(true)
+    window.setTimeout(() => setConfirmPurge(false), 4000)
+  }
 
   const submit = () => {
     if (isReminder) onAddReminder(text)
@@ -36,6 +58,13 @@ export default function Popup({ item = null, initialNote = '', onSaveNote, onAdd
   }
 
   const when = item ? formatWhen(item).text : ''
+
+  // Gmail rows carry the message id, which is all that is needed to open the message.
+  // #all rather than #inbox, because the email may have been archived.
+  const gmailLink =
+    item && !item.deleted && item.source === 'gmail'
+      ? `https://mail.google.com/mail/u/0/#all/${item.id}`
+      : null
 
   return (
     <div className="popup-backdrop" onMouseDown={onClose} role="presentation">
@@ -60,9 +89,11 @@ export default function Popup({ item = null, initialNote = '', onSaveNote, onAdd
         <div className="popup-body">
           <h3 className="popup-title">{isReminder ? 'New reminder' : item.title}</h3>
 
-          {!isReminder && item.reason ? <p className="popup-reason">{item.reason}</p> : null}
+          {!isReminder && !isDeleted && item.reason ? (
+            <p className="popup-reason">{item.reason}</p>
+          ) : null}
 
-          {!isReminder ? (
+          {!isReminder && !isDeleted ? (
             <dl className="popup-fields">
               <dt>Label</dt>
               <dd>
@@ -78,9 +109,20 @@ export default function Popup({ item = null, initialNote = '', onSaveNote, onAdd
               <dd>{item.module || '—'}</dd>
               <dt>Status</dt>
               <dd>{item.status || '—'}</dd>
+              {gmailLink ? (
+                <>
+                  <dt>Email</dt>
+                  <dd>
+                    <a className="popup-link" href={gmailLink} target="_blank" rel="noreferrer">
+                      Open in Gmail ↗
+                    </a>
+                  </dd>
+                </>
+              ) : null}
             </dl>
           ) : null}
 
+          {!isDeleted ? (
           <textarea
             ref={areaRef}
             className="popup-note"
@@ -92,24 +134,54 @@ export default function Popup({ item = null, initialNote = '', onSaveNote, onAdd
             }
             maxLength={isReminder ? 200 : 500}
           />
+          ) : null}
 
-          <div className="popup-actions">
-            <button type="button" className="refresh" onClick={onClose}>
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="refresh popup-primary"
-              onClick={submit}
-              disabled={isReminder && text.trim() === ''}
-            >
-              {isReminder ? 'Add reminder' : 'Save note'}
-            </button>
-          </div>
+          {!isDeleted ? (
+            <div className="popup-actions">
+              <button type="button" className="refresh" onClick={onClose}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="refresh popup-primary"
+                onClick={submit}
+                disabled={isReminder && text.trim() === ''}
+              >
+                {isReminder ? 'Add reminder' : 'Save note'}
+              </button>
+            </div>
+          ) : null}
+
+          {!isReminder && isDeleted ? (
+            <div className="popup-deleted-row">
+              <span className="popup-deleted-text">Deleted from briefing.</span>
+              <div className="popup-deleted-actions">
+                <button type="button" className="popup-restore" onClick={onRestore}>
+                  Restore
+                </button>
+                <button
+                  type="button"
+                  className={`popup-purge${confirmPurge ? ' popup-purge-armed' : ''}`}
+                  onClick={askPurge}
+                >
+                  {confirmPurge ? 'Click again to delete' : 'Delete permanently'}
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          {!isReminder && !item.deleted ? (
+            <div className="popup-delete-row">
+              <button type="button" className="popup-delete" onClick={onDelete}>
+                Delete from briefing
+              </button>
+              <span className="popup-delete-hint">moves to Handled</span>
+            </div>
+          ) : null}
 
           {/* The reminder popup needs no explanation line; the note popup keeps the
               keyboard hint. */}
-          {isReminder ? null : (
+          {isReminder || isDeleted ? null : (
             <p className="popup-hint">Stored on this Mac · ⌘↵ saves · Esc closes</p>
           )}
         </div>
