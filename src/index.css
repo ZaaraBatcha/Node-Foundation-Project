@@ -804,7 +804,8 @@ body {
   gap: 6px;
 }
 
-.expand-toggle {
+.expand-toggle,
+.chick-toggle {
   -webkit-app-region: no-drag;
   width: 20px;
   height: 20px;
@@ -821,9 +822,18 @@ body {
   transition: background 0.15s ease, color 0.15s ease;
 }
 
-.expand-toggle:hover {
+.expand-toggle:hover,
+.chick-toggle:hover {
   background: rgba(255, 236, 214, 0.24);
   color: var(--on-wood);
+}
+
+/* The chick icon sits optically centred: the viewBox is cropped tight around the
+   drawing, and the button is a grid, so no margin hacks are needed. */
+.chick-toggle-icon {
+  display: block;
+  width: 15px;
+  height: 15px;
 }
 
 .titlebar-actions {
@@ -1330,4 +1340,139 @@ body {
 .popup-purge-armed {
   color: var(--urgent);
   text-decoration: underline;
+}
+
+/* --- Chick view -------------------------------------------------------- */
+/* The third size: a 96px square of the same walnut with the same 7px frame as the
+   window. Only the chick; the wood around him is the drag handle.
+
+   The frame is the outer layer and the wood sits inside it, so both can share one
+   radius: a CSS border would leave the wood at 13 − 7. */
+
+.widget.chick {
+  border: none;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  display: block;
+  -webkit-app-region: drag;
+}
+
+.chick-shell {
+  width: 100%;
+  height: 100%;
+  border-radius: 13px;
+  padding: 7px;
+  background: var(--frame);
+  box-shadow: 0 9px 24px rgba(0, 0, 0, 0.55);
+  -webkit-app-region: drag;
+}
+
+.chick-wood {
+  width: 100%;
+  height: 100%;
+  border-radius: 13px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background-color: var(--wood-1);
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.08'/%3E%3C/svg%3E"),
+    repeating-linear-gradient(93deg, rgba(0, 0, 0, 0.1) 0 1px, transparent 1px 6px),
+    repeating-linear-gradient(88deg, rgba(255, 225, 190, 0.05) 0 2px, transparent 2px 13px),
+    linear-gradient(160deg, var(--wood-1), var(--wood-2));
+}
+
+.chick-open {
+  -webkit-app-region: no-drag;
+  border: none;
+  background: transparent;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  /* Idle hop, same rhythm as on the sill. */
+  animation: hop 7s ease-in-out infinite;
+  transition: filter 0.15s ease;
+}
+
+.chick-open:hover {
+  animation: chick-jump 420ms ease-out;
+  /* The same cream glow as a picked-up chick on the sill — the hint that he is
+     clickable. */
+  filter: drop-shadow(0 0 6px rgba(255, 240, 214, 0.75));
+}
+
+/* Click: the hop is the acknowledgement; the window opens after it lands. */
+.chick-jump {
+  animation: chick-jump 420ms ease-out;
+}
+
+/* The shared jump lifts 9px, which the 96px square cannot afford at this chick size:
+   the crest would be clipped by the wood. This is the same gesture at 3px. */
+@keyframes chick-jump {
+  0% {
+    transform: translateY(0);
+  }
+  30% {
+    transform: translateY(-3px);
+  }
+  60% {
+    transform: translateY(0);
+  }
+  78% {
+    transform: translateY(-1px);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+.chick-graphic {
+  display: block;
+  width: 77px;
+  height: 72px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chick-open,
+  .chick-open:hover,
+  .chick-jump {
+    animation: none;
+  }
+}
+
+/* Shrinking to the chick view: the contents fade out before the box shrinks, so the
+   widget folds away as a wooden square. */
+.widget .titlebar,
+.widget .content,
+.widget .footer {
+  transition: opacity 120ms ease;
+}
+
+.widget.folding .titlebar,
+.widget.folding .content,
+.widget.folding .footer {
+  opacity: 0;
+}
+
+/* The chick fades in when the chick view mounts, so it is not a hard pop after the
+   box has folded down to 96px. */
+@keyframes chick-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.widget.chick .chick-shell {
+  animation: chick-in 140ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .widget.chick .chick-shell {
+    animation: none;
+  }
 }

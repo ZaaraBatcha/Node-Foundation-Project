@@ -12,8 +12,8 @@ contextBridge.exposeInMainWorld('widget', {
   // The last saved briefing, or null. Used for an instant first paint.
   getCachedTasks: () => ipcRenderer.invoke('tasks:cached'),
 
-  // Compact ↔ expanded. The main process resizes; this resolves to the new state.
-  setExpanded: (expanded) => ipcRenderer.invoke('window:expand', expanded),
+  // compact ↔ expanded ↔ chick. The main process resizes; resolves to the view.
+  setView: (view) => ipcRenderer.invoke('window:view', view),
 
   // Notes and reminders live on this Mac only. Every call returns the whole state.
   getNotes: () => ipcRenderer.invoke('notes:get'),
