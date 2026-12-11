@@ -49,8 +49,8 @@
   },
   "author": "Zaara Batcha",
   "build": {
-    "appId": "com.zaara.nodefoundation",
-    "productName": "Briefing",
+    "appId": "com.zaara.deskmate",
+    "productName": "Deskmate",
     "directories": {
       "output": "release"
     },
@@ -65,7 +65,8 @@
       "target": [
         "dmg",
         "zip"
-      ]
+      ],
+      "icon": "build/icon.icns"
     }
   }
 }

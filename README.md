@@ -1,10 +1,10 @@
-# Briefing
+# Deskmate
 
 A read-only macOS desktop widget that merges Notion and Gmail into one glanceable task
 list. Every item is labelled **urgent**, **needs attention** or **handled**, with a short
 reason, and the window stays on top of everything else.
 
-<img src="docs/screenshot.png" alt="Expanded Briefing window: three columns of tasks on walnut, with the animated window scene above" width="720">
+<img src="docs/screenshot.png" alt="Expanded Deskmate window: three columns of tasks on walnut, with the animated window scene above" width="720">
 
 ## What it does
 
@@ -92,7 +92,8 @@ resulting refresh token is stored in `.secrets/`, which is gitignored.
 | `Esc` / `⌘↵` in the popup | close / save the note |
 | Click the chick on the sill | pick him up; arrows walk, space/↑ jumps, `Esc` puts him down |
 
-The widget always opens compact. The sky is drawn from the clock and the number of urgent
+The widget opens as the chick; click him, or press `⌘E`, to open the default view. The sky is
+drawn from the clock and the number of urgent
 items: dawn, day, evening and night, each clear or cloudy, plus a storm that stays constant.
 
 ## Data on this Mac
@@ -100,7 +101,7 @@ items: dawn, day, evening and night, each clear or cloudy, plus a storm that sta
 Everything except the source accounts lives here:
 
 ```
-~/Library/Application Support/Briefing/
+~/Library/Application Support/Deskmate/
 ├── .env                     configuration (packaged app only; dev reads the repo)
 ├── .secrets/gmail-tokens.json
 ├── briefing-cache.json      last briefing, for an instant first paint
@@ -141,12 +142,12 @@ accounts, so they cost quota and are run by hand.
 npm run package
 ```
 
-Produces `release/Briefing-0.1.0-arm64.dmg`, a `.zip` and `release/mac-arm64/Briefing.app`.
+Produces `release/Deskmate-0.1.0-arm64.dmg`, a `.zip` and `release/mac-arm64/Deskmate.app`.
 
 - The build is **unsigned**: right-click → **Open** on first launch, or
-  `xattr -dr com.apple.quarantine "/Applications/Briefing.app"`.
+  `xattr -dr com.apple.quarantine "/Applications/Deskmate.app"`.
 - A packaged app has no repo, so it reads `.env` and `.secrets/` from its data folder
-  (`~/Library/Application Support/Briefing/`). Copy them there once after building.
+  (`~/Library/Application Support/Deskmate/`). Copy them there once after building.
 - **Start at login** is a checkbox in the macOS menu bar. It only works from the packaged
   app, because macOS registers the Electron binary in development.
 - Only one instance runs at a time; launching again focuses the existing window.
@@ -159,7 +160,7 @@ Produces `release/Briefing-0.1.0-arm64.dmg`, a `.zip` and `release/mac-arm64/Bri
 | “Couldn't reach the AI service” | Gemini 503 or slow; retry. Labels fall back to rules, so the list stays usable |
 | Refresh takes ~15 s | a source is slow and hit the cap; the list still populates from what arrived |
 | Calendar is empty | the calendar source only shows events from today to Sunday |
-| Packaged app has no data | copy `.env` and `.secrets/` into `~/Library/Application Support/Briefing/` |
+| Packaged app has no data | copy `.env` and `.secrets/` into `~/Library/Application Support/Deskmate/` |
 | Dock icon bounces and vanishes | another copy (dev or packaged) already holds the single-instance lock |
 
 ## Known limitations

@@ -16,7 +16,7 @@ const check = (condition, message) => {
 console.log('1. The chevron toggle:')
 check(toggleSize('compact') === 'expanded', 'default → expanded')
 check(toggleSize('expanded') === 'compact', 'expanded → default')
-check(toggleSize('chick') === 'expanded', 'a stray chick state expands safely')
+check(toggleSize('chick') === 'compact', 'from the chick, the toggle opens the default view')
 
 console.log('\n2. Three sizes, largest to smallest:')
 check(SIZES.compact.width === 360 && SIZES.compact.height === 540, 'default is 360×540')

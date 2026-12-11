@@ -16,7 +16,7 @@ const {
 // The app's data folder takes its name from here. Without this it is derived from
 // package.json's "name" (node-foundation-project), which does not match the product
 // name and would put configuration somewhere nobody expects.
-app.setName('Briefing')
+app.setName('Deskmate')
 
 // Load .env before anything reads a key. Electron does not pass --env-file.
 // Say where configuration came from: in a packaged app this is the difference
@@ -136,10 +136,11 @@ function openExternal(url) {
 }
 
 function createWindow() {
-  // Always compact at launch: the expanded window is something you ask for.
+  // Opens as the chick: the smallest thing that can sit on top all day. Clicking him
+  // (or ⌘E) opens the default view.
   win = new BrowserWindow({
-    width: WINDOW_SIZE.width,
-    height: WINDOW_SIZE.height,
+    width: CHICK_SIZE.width,
+    height: CHICK_SIZE.height,
 
     // Widget behaviour
     alwaysOnTop: ALWAYS_ON_TOP,

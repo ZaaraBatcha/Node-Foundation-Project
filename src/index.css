@@ -1,5 +1,5 @@
 /* ---------------------------------------------------------------------------
-   Briefing — autumn walnut theme
+   Deskmate — autumn walnut theme
 
    Palette, type and surfaces all live in tokens at the top, so the look can be
    adjusted in one place. The wood grain is CSS only (gradients + an inline SVG
@@ -1482,4 +1482,17 @@ body {
   .widget.chick .chick-shell {
     animation: none;
   }
+}
+
+/* Tabs: hover is dark with light text. The active tab is parchment with dark text,
+   and the old light hover made it unreadable. */
+.tab {
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.tab:hover,
+.tab-on:hover {
+  color: #fdf5e7;
+  background: #3a2416;
+  border-color: rgba(0, 0, 0, 0.35);
 }

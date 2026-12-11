@@ -19,5 +19,6 @@ export const SIZES = {
  */
 export function toggleSize(view) {
   if (view === 'expanded') return 'compact'
+  if (view === 'chick') return 'compact'
   return 'expanded'
 }

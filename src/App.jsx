@@ -34,7 +34,7 @@ export default function App() {
 
   // compact · expanded · chick. The window size is owned by the main process; this
   // mirrors it for layout.
-  const [view, setView] = useState('compact')
+  const [view, setView] = useState('chick')
   const [chickJump, setChickJump] = useState(false)
   const [tab, setTab] = useState('tasks')
 
@@ -489,7 +489,7 @@ export default function App() {
         <>
       {/* Frameless window: this strip is the drag handle */}
       <header className="titlebar">
-        <span className="title">Briefing</span>
+        <span className="title">Deskmate</span>
         <span className="titlebar-actions">
           <button
             type="button"
