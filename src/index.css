@@ -784,6 +784,13 @@ body {
   background: var(--card);
 }
 
+/* The footer action uses the display face, matching the title and the rows. */
+.footer .refresh {
+  font-family: var(--font-display);
+  font-size: 13px;
+  letter-spacing: 0.01em;
+}
+
 /* --- Scrollbar -------------------------------------------------------- */
 
 .list-scroll::-webkit-scrollbar {
